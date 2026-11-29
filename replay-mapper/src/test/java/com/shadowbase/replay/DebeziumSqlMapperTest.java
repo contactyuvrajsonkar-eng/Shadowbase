@@ -1,6 +1,7 @@
 package com.shadowbase.replay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -73,6 +74,41 @@ class DebeziumSqlMapperTest {
         assertTrue(mapper.mapDebeziumRecord(keyRecord(), null).isEmpty());
     }
 
+    @Test
+    void unexpectedDatabaseIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> mapper.mapDebeziumRecord(
+                        keyRecord(),
+                        event("c", row("TEST", "CDQ="),
+                                "other_db", "public", "orders")));
+    }
+
+    @Test
+    void unsupportedSchemaIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> mapper.mapDebeziumRecord(
+                        keyRecord(),
+                        event("c", row("TEST", "CDQ="),
+                                "shadowbase_prod", "private", "orders")));
+    }
+
+    @Test
+    void unsupportedTableIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> mapper.mapDebeziumRecord(
+                        keyRecord(),
+                        event("c", row("TEST", "CDQ="),
+                                "shadowbase_prod", "public", "payments")));
+    }
+
+    @Test
+    void unsupportedOperationIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> mapper.mapDebeziumRecord(
+                        keyRecord(),
+                        event("x", row("TEST", "CDQ="))));
+    }
+
     private static Map<String, Object> keyRecord() {
         Map<String, Object> key = new LinkedHashMap<>();
         key.put("schema", Map.of("type", "struct"));
@@ -93,6 +129,15 @@ class DebeziumSqlMapperTest {
     private static Map<String, Object> event(
             String operation,
             Map<String, Object> after) {
+        return event(operation, after, "shadowbase_prod", "public", "orders");
+    }
+
+    private static Map<String, Object> event(
+            String operation,
+            Map<String, Object> after,
+            String database,
+            String schema,
+            String table) {
 
         Map<String, Object> decimalSchema = new LinkedHashMap<>();
         decimalSchema.put("type", "bytes");
@@ -108,9 +153,9 @@ class DebeziumSqlMapperTest {
         valueSchema.put("fields", List.of(afterSchema));
 
         Map<String, Object> source = Map.of(
-                "db", "shadowbase_prod",
-                "schema", "public",
-                "table", "orders");
+                "db", database,
+                "schema", schema,
+                "table", table);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("before", null);
