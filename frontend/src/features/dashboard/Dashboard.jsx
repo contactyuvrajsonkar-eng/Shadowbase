@@ -154,7 +154,7 @@ function Dashboard() {
                 ? "Connecting..."
                 : isOnline
                   ? "System Online"
-                  : "System Online"}
+                  : "Backend offline"}
             </div>
 
             <div className="last-updated">
@@ -185,7 +185,7 @@ function Dashboard() {
                 <div className="metric-symbol queries-symbol">↻</div>
                 <span className="live-badge">
                   <span className="live-dot" />
-                  {isOnline ? "Live" : "Live"}
+                  {isOnline ? "Live" : "Offline"}
                 </span>
               </div>
 
@@ -201,7 +201,7 @@ function Dashboard() {
                 <div className="metric-symbol error-symbol">!</div>
                 <span className="live-badge">
                   <span className="live-dot" />
-                  {isOnline ? "Live" : "Live"}
+                  {isOnline ? "Live" : "Offline"}
                 </span>
               </div>
 
@@ -217,7 +217,7 @@ function Dashboard() {
                 <div className="metric-symbol rate-symbol">%</div>
                 <span className="live-badge">
                   <span className="live-dot" />
-                  {isOnline ? "Live" : "Live"}
+                  {isOnline ? "Live" : "Offline"}
                 </span>
               </div>
 
@@ -233,7 +233,7 @@ function Dashboard() {
                 <div className="metric-symbol lag-symbol">◷</div>
                 <span className="live-badge">
                   <span className="live-dot" />
-                  {isOnline ? "Live" : "Live"}
+                  {isOnline ? "Live" : "Offline"}
                 </span>
               </div>
 
@@ -259,7 +259,7 @@ function Dashboard() {
 
             <span className="activity-live-badge">
               <span className="live-dot" />
-              {isOnline ? "Live Updates" : "Live"}
+              {isOnline ? "Live Updates" : "Offline"}
             </span>
           </div>
 
