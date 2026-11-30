@@ -108,7 +108,46 @@ class DebeziumSqlMapperTest {
                         keyRecord(),
                         event("x", row("TEST", "CDQ="))));
     }
+    @Test
+void customerInsertCreatesUpsertPlan() {
+    var plan = mapper.mapDebeziumRecord(
+            keyRecord(),
+            event("c", customerRow("Aman Sharma", "aman@example.com"),
+                    "shadowbase_prod", "public", "customers"))
+            .orElseThrow();
 
+    assertTrue(plan.sql().contains("INSERT INTO public.customers"));
+    assertTrue(plan.sql().contains("ON CONFLICT (id) DO UPDATE"));
+    assertEquals("Aman Sharma", plan.parameters().get(1));
+    assertEquals("aman@example.com", plan.parameters().get(2));
+}
+
+@Test
+void customerUpdateCreatesUpdatePlan() {
+    var plan = mapper.mapDebeziumRecord(
+            keyRecord(),
+            event("u", customerRow("Aman Sharma", "aman@example.com"),
+                    "shadowbase_prod", "public", "customers"))
+            .orElseThrow();
+
+    String sql = plan.sql().replaceAll("\\s+", " ").trim();
+
+    assertTrue(sql.contains("UPDATE public.customers SET"));
+    assertTrue(sql.contains("WHERE id = ?"));
+    assertEquals("Aman Sharma", plan.parameters().get(0));
+    assertEquals("aman@example.com", plan.parameters().get(1));
+    assertEquals(11L, ((Number) plan.parameters().get(3)).longValue());
+}
+@Test
+void customerDeleteUsesKafkaKey() {
+    var plan = mapper.mapDebeziumRecord(
+            keyRecord(),
+            event("d", null, "shadowbase_prod", "public", "customers"))
+            .orElseThrow();
+
+    assertTrue(plan.sql().contains("DELETE FROM public.customers"));
+    assertEquals(11L, ((Number) plan.parameters().get(0)).longValue());
+}
     private static Map<String, Object> keyRecord() {
         Map<String, Object> key = new LinkedHashMap<>();
         key.put("schema", Map.of("type", "struct"));
@@ -125,6 +164,14 @@ class DebeziumSqlMapperTest {
         row.put("created_at", "2026-11-25T18:58:42.700908Z");
         return row;
     }
+    private static Map<String, Object> customerRow(String fullName, String email) {
+    Map<String, Object> row = new LinkedHashMap<>();
+    row.put("id", 11L);
+    row.put("full_name", fullName);
+    row.put("email", email);
+    row.put("created_at", "2026-11-25T18:58:42.700908Z");
+    return row;
+}
 
     private static Map<String, Object> event(
             String operation,
