@@ -179,7 +179,7 @@ function Dashboard() {
       <main className="main-content">
         <header className="dashboard-header">
           <h1>ShadowBase Dashboard</h1>
-          <p>Database Schema Migration Sandbox</p>
+          <p>ZeroDowntime Schema Migration Sandbox</p>
         </header>
 
         <section className="overview-section">
