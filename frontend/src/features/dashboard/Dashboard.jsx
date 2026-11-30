@@ -140,30 +140,40 @@ function Dashboard() {
             <span>Dashboard</span>
           </a>
         </nav>
-
         <div className="system-status">
-          <div
-            className={`online-indicator ${
-              isOnline ? "online" : "online"
-            }`}
-          />
+  <div
+    className={`online-indicator ${
+      isOnline ? "online" : "offline"
+    }`}
+  />
 
-          <div>
-            <div className="system-title">
-              {isLoading
-                ? "Connecting..."
-                : isOnline
-                  ? "System Online"
-                  : "Backend offline"}
-            </div>
+  <div>
+    <div className="system-title">
+      {isLoading
+        ? "Connecting..."
+        : isOnline
+          ? "System Online"
+          : "Backend Offline"}
+    </div>
 
-            <div className="last-updated">
-              {isLoading
-                ? "Checking backend connection..."
-                : `Last updated: ${currentTime}`}
-            </div>
-          </div>
-        </div>
+    <div className="last-updated">
+      {isLoading
+        ? "Checking backend connection..."
+        : `Last updated: ${currentTime}`}
+    </div>
+  </div>
+
+  {!isLoading && !isOnline && (
+    <button
+      className="retry-button"
+      onClick={handleRetry}
+    >
+      Retry
+    </button>
+  )}
+</div>
+  
+        
       </aside>
 
       <main className="main-content">

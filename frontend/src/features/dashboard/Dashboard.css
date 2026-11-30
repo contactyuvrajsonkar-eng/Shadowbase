@@ -633,3 +633,19 @@ body {
     padding: 7px 16px;
   }
 }
+.retry-button {
+  margin-left: auto;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #39327d;
+  color: white;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.retry-button:hover {
+  background: #4a4290;
+}
