@@ -649,3 +649,134 @@ body {
 .retry-button:hover {
   background: #4a4290;
 }
+
+
+.error-console-section {
+  margin-top: 28px;
+  margin-bottom: 40px;
+}
+
+.error-console-section .section-header {
+  margin-bottom: 16px;
+}
+
+.error-console-section .section-header h2 {
+  margin-bottom: 6px;
+}
+
+.error-console-section .section-header p {
+  margin: 0;
+}
+
+/* Error console container */
+.error-console {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Individual error */
+.error-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-left: 4px solid #dc2626;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+/* Red error icon */
+.error-icon {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #fee2e2;
+  color: #dc2626;
+
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+/* Error content */
+.error-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Top row */
+.error-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.error-top-row h3 {
+  margin: 0;
+  color: #991b1b;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.error-time {
+  color: #6b7280;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* SQL query */
+.error-query {
+  margin: 0 0 7px 0;
+  color: #374151;
+  font-family: "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* SQL exception message */
+.error-message {
+  margin: 0;
+  color: #6b7280;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Live badge for error console */
+.error-live-badge {
+  color: #dc2626;
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+  .error-item {
+    padding: 15px;
+  }
+
+  .error-top-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .error-time {
+    font-size: 11px;
+  }
+
+  .error-query {
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .error-message {
+    font-size: 12px;
+  }
+}

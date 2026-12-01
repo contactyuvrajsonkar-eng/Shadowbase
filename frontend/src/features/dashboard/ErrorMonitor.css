@@ -1,0 +1,703 @@
+/* =========================================
+   PAGE
+========================================= */
+
+.error-console-page {
+  width: 100%;
+  min-height: 100%;
+  color: #111b45;
+}
+
+/* =========================================
+   HEADER
+========================================= */
+
+.error-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  margin-bottom: 28px;
+}
+
+.error-title-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.error-title-icon {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 15px;
+
+  background: #fee2e2;
+  color: #dc2626;
+
+  font-size: 30px;
+  font-weight: 800;
+
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.12);
+}
+
+.error-page-header h1 {
+  margin: 0 0 5px;
+
+  color: #111b45;
+
+  font-size: 32px;
+  line-height: 1.15;
+
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.error-page-header p {
+  margin: 0;
+
+  color: #687197;
+
+  font-size: 15px;
+}
+
+/* =========================================
+   LIVE STATUS
+========================================= */
+
+.live-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 10px 17px;
+
+  border-radius: 999px;
+
+  background: #e7f8ef;
+  color: #168a4b;
+
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.live-status-dot {
+  width: 8px;
+  height: 8px;
+
+  border-radius: 50%;
+
+  background: #18b968;
+
+  box-shadow: 0 0 8px rgba(24, 185, 104, 0.5);
+}
+
+/* =========================================
+   METRICS
+========================================= */
+
+.error-metrics {
+  display: grid;
+
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  gap: 18px;
+
+  margin-bottom: 24px;
+}
+
+.error-metric-card {
+  min-width: 0;
+  min-height: 105px;
+
+  padding: 20px 21px;
+
+  display: flex;
+  align-items: center;
+
+  gap: 15px;
+
+  background: #ffffff;
+
+  border: 1px solid #e7eaf3;
+
+  border-radius: 16px;
+
+  box-shadow: 0 7px 22px rgba(31, 41, 84, 0.06);
+}
+
+.metric-icon {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 50%;
+
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.red-icon {
+  background: #fee4e7;
+  color: #e11d48;
+}
+
+.purple-icon {
+  background: #ebe7ff;
+  color: #6941c6;
+}
+
+.green-icon {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.metric-info {
+  min-width: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 5px;
+}
+
+.metric-info span {
+  color: #687197;
+
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.metric-info strong {
+  color: #111b45;
+
+  font-size: 27px;
+  line-height: 1;
+
+  font-weight: 800;
+
+  white-space: nowrap;
+}
+
+.metric-change {
+  margin-left: auto;
+
+  white-space: nowrap;
+
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.red-change {
+  color: #dc2626;
+}
+
+.purple-change {
+  color: #6941c6;
+}
+
+.green-change {
+  color: #16a34a;
+}
+
+/* =========================================
+   CONSOLE
+========================================= */
+
+.console-card {
+  width: 100%;
+
+  background: #15192d;
+
+  border-radius: 17px;
+
+  border: 1px solid #292e47;
+
+  overflow: hidden;
+
+  box-shadow:
+    0 14px 35px rgba(15, 23, 42, 0.15);
+}
+
+/* =========================================
+   CONSOLE HEADER
+========================================= */
+
+.console-header {
+  min-height: 82px;
+
+  padding: 0 24px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  border-bottom: 1px solid #2d334c;
+}
+
+.console-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.terminal-symbol {
+  color: #cfd7ee;
+
+  font-family: "Courier New", monospace;
+
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.console-heading h2 {
+  margin: 0 0 3px;
+
+  color: #ffffff;
+
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.console-heading p {
+  margin: 0;
+
+  color: #8992b0;
+
+  font-size: 12px;
+}
+
+/* =========================================
+   CONSOLE ACTIONS
+========================================= */
+
+.console-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.last-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+
+  gap: 3px;
+}
+
+.last-error span {
+  color: #818aa8;
+
+  font-size: 10px;
+
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.last-error strong {
+  color: #e8ecf8;
+
+  font-size: 13px;
+}
+
+.time-filter {
+  border: 1px solid #363d59;
+
+  padding: 10px 15px;
+
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  border-radius: 9px;
+
+  background: #222842;
+
+  color: #f1f4fc;
+
+  font-size: 12px;
+  font-weight: 600;
+
+  cursor: pointer;
+}
+
+.time-filter:hover {
+  background: #2b3150;
+}
+
+.time-filter span {
+  color: #9ca6c3;
+
+  font-size: 16px;
+}
+
+/* =========================================
+   CONSOLE BODY
+========================================= */
+
+.console-body {
+  width: 100%;
+
+  max-height: 470px;
+
+  overflow-y: auto;
+}
+
+.console-body::-webkit-scrollbar {
+  width: 7px;
+}
+
+.console-body::-webkit-scrollbar-track {
+  background: #15192d;
+}
+
+.console-body::-webkit-scrollbar-thumb {
+  background: #3d4563;
+
+  border-radius: 10px;
+}
+
+/* =========================================
+   ERROR ROW
+========================================= */
+
+.console-error {
+  position: relative;
+
+  min-height: 104px;
+
+  padding: 19px 24px;
+
+  display: grid;
+
+  grid-template-columns: 105px minmax(0, 1fr) 25px;
+
+  align-items: center;
+
+  gap: 20px;
+
+  border-bottom: 1px solid #2d334c;
+}
+
+.console-error:last-child {
+  border-bottom: none;
+}
+
+/* Severity line */
+
+.error-indicator {
+  position: absolute;
+
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+
+  width: 4px;
+
+  border-radius: 0 5px 5px 0;
+}
+
+.console-error.critical .error-indicator {
+  background: #ef334d;
+}
+
+.console-error.warning .error-indicator {
+  background: #f59e0b;
+}
+
+/* =========================================
+   TIME
+========================================= */
+
+.error-time {
+  color: #aeb7d0;
+
+  font-size: 12px;
+
+  white-space: nowrap;
+}
+
+/* =========================================
+   ERROR MAIN
+========================================= */
+
+.error-main {
+  min-width: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 7px;
+}
+
+.error-top-line {
+  display: flex;
+  align-items: center;
+}
+
+/* =========================================
+   BADGES
+========================================= */
+
+.error-badge {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 6px 11px;
+
+  border-radius: 999px;
+
+  font-size: 10px;
+  font-weight: 700;
+
+  white-space: nowrap;
+}
+
+.error-badge.critical {
+  background: #7f2637;
+  color: #ffd9df;
+}
+
+.error-badge.warning {
+  background: #815614;
+  color: #ffe5b0;
+}
+
+/* =========================================
+   SQL
+========================================= */
+
+.sql-query {
+  color: #f1f4fb;
+
+  font-family: "Courier New", monospace;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  white-space: nowrap;
+
+  overflow: hidden;
+
+  text-overflow: ellipsis;
+}
+
+.exception-message {
+  color: #ff6477;
+
+  font-family: "Courier New", monospace;
+
+  font-size: 12px;
+
+  white-space: nowrap;
+
+  overflow: hidden;
+
+  text-overflow: ellipsis;
+}
+
+.console-error.warning .exception-message {
+  color: #f6bd55;
+}
+
+/* =========================================
+   ARROW
+========================================= */
+
+.error-arrow {
+  color: #8f99b7;
+
+  font-size: 25px;
+
+  text-align: center;
+}
+
+/* =========================================
+   FOOTER
+========================================= */
+
+.console-footer {
+  min-height: 48px;
+
+  padding: 0 24px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  background: #111427;
+
+  border-top: 1px solid #2d334c;
+
+  color: #77819f;
+
+  font-size: 11px;
+}
+
+.console-footer strong {
+  color: #d9def0;
+}
+
+.console-live {
+  display: flex;
+  align-items: center;
+
+  gap: 7px;
+
+  color: #8d98b5;
+}
+
+.console-live span {
+  width: 6px;
+  height: 6px;
+
+  border-radius: 50%;
+
+  background: #19b96b;
+}
+
+/* =========================================
+   TABLET
+========================================= */
+
+@media (max-width: 1050px) {
+  .error-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .error-metric-card {
+    padding: 17px;
+  }
+
+  .metric-change {
+    display: none;
+  }
+
+  .console-actions {
+    gap: 12px;
+  }
+}
+
+/* =========================================
+   SMALL TABLET
+========================================= */
+
+@media (max-width: 800px) {
+  .error-page-header {
+    align-items: flex-start;
+  }
+
+  .error-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .console-header {
+    min-height: auto;
+
+    padding: 18px 20px;
+
+    flex-direction: column;
+    align-items: flex-start;
+
+    gap: 16px;
+  }
+
+  .console-actions {
+    width: 100%;
+
+    justify-content: space-between;
+  }
+
+  .console-error {
+    grid-template-columns: 85px minmax(0, 1fr) 20px;
+
+    gap: 14px;
+
+    padding: 17px 20px;
+  }
+}
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 600px) {
+  .error-page-header {
+    flex-direction: column;
+
+    gap: 15px;
+  }
+
+  .error-title-row {
+    gap: 12px;
+  }
+
+  .error-title-icon {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+
+    font-size: 25px;
+  }
+
+  .error-page-header h1 {
+    font-size: 25px;
+  }
+
+  .error-page-header p {
+    font-size: 13px;
+  }
+
+  .console-heading p {
+    display: none;
+  }
+
+  .last-error {
+    display: none;
+  }
+
+  .console-error {
+    grid-template-columns: 1fr;
+
+    gap: 8px;
+
+    padding: 17px 20px 17px 22px;
+  }
+
+  .error-arrow {
+    display: none;
+  }
+
+  .sql-query,
+  .exception-message {
+    white-space: normal;
+  }
+
+  .console-footer {
+    padding: 0 17px;
+  }
+}
+.sidebar-nav .nav-item {
+  background: transparent;
+  color: #c8cbe2;
+  border: none;
+}
+
+.sidebar-nav .nav-item:hover {
+  background: rgba(92, 78, 190, 0.25) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-nav .nav-item.active {
+  background: #39327d !important;
+  color: #ffffff !important;
+}

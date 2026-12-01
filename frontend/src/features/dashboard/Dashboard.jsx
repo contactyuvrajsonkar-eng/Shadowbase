@@ -1,10 +1,12 @@
-
 import { useCallback, useEffect, useState } from "react";
 import "./Dashboard.css";
 
+import ErrorMonitor from "./ErrorMonitor";
 import { getMetrics, connectToEvents } from "./api";
 
 function Dashboard() {
+  const [activePage, setActivePage] = useState("dashboard");
+
   const [metrics, setMetrics] = useState({
     queriesReplayed: 0,
     errorCount: 0,
@@ -128,6 +130,7 @@ function Dashboard() {
 
   return (
     <div className="app-layout">
+      {/* Sidebar */}
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-icon">◉</span>
@@ -135,171 +138,247 @@ function Dashboard() {
         </div>
 
         <nav className="sidebar-nav">
-          <a href="#" className="nav-item active">
+          <button
+            className={`nav-item ${
+              activePage === "dashboard" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("dashboard")}
+          >
             <span className="nav-icon">🛢️</span>
             <span>Dashboard</span>
-          </a>
+          </button>
+
+          <button
+            className={`nav-item ${
+              activePage === "errors" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("errors")}
+          >
+            <span className="nav-icon">⚠️</span>
+            <span>Error Monitor</span>
+          </button>
         </nav>
+
+        {/* System Status */}
         <div className="system-status">
-  <div
-    className={`online-indicator ${
-      isOnline ? "online" : "offline"
-    }`}
-  />
+          <div
+            className={`online-indicator ${
+              isOnline ? "online" : "offline"
+            }`}
+          />
 
-  <div>
-    <div className="system-title">
-      {isLoading
-        ? "Connecting..."
-        : isOnline
-          ? "System Online"
-          : "Backend Offline"}
-    </div>
+          <div>
+            <div className="system-title">
+              {isLoading
+                ? "Connecting..."
+                : isOnline
+                  ? "System Online"
+                  : "Backend Offline"}
+            </div>
 
-    <div className="last-updated">
-      {isLoading
-        ? "Checking backend connection..."
-        : `Last updated: ${currentTime}`}
-    </div>
-  </div>
+            <div className="last-updated">
+              {isLoading
+                ? "Checking backend connection..."
+                : `Last updated: ${currentTime}`}
+            </div>
+          </div>
 
-  {!isLoading && !isOnline && (
-    <button
-      className="retry-button"
-      onClick={handleRetry}
-    >
-      Retry
-    </button>
-  )}
-</div>
-  
-        
+          {!isLoading && !isOnline && (
+            <button
+              className="retry-button"
+              onClick={handleRetry}
+            >
+              Retry
+            </button>
+          )}
+        </div>
       </aside>
 
+      {/* Main Content */}
       <main className="main-content">
-        <header className="dashboard-header">
-          <h1>ShadowBase Dashboard</h1>
-          <p>ZeroDowntime Schema Migration Sandbox</p>
-        </header>
+        {activePage === "errors" ? (
+          <ErrorMonitor />
+        ) : (
+          <>
+            {/* Dashboard Header */}
+            <header className="dashboard-header">
+              <h1>ShadowBase Dashboard</h1>
+              <p>ZeroDowntime Schema Migration Sandbox</p>
+            </header>
 
-        <section className="overview-section">
-          <h2>Overview</h2>
+            {/* Overview */}
+            <section className="overview-section">
+              <h2>Overview</h2>
 
-          <p className="overview-subtitle">
-            Track database activity and migration performance
-          </p>
-
-          <div className="metrics-grid">
-            <div className="metric-card">
-              <div className="metric-card-top">
-                <div className="metric-symbol queries-symbol">↻</div>
-                <span className="live-badge">
-                  <span className="live-dot" />
-                  {isOnline ? "Live" : "Offline"}
-                </span>
-              </div>
-
-              <p className="metric-label">Queries Replayed</p>
-              <h3>{metrics.queriesReplayed.toLocaleString()}</h3>
-              <span className="metric-positive">
-                {isOnline ? "Live backend metric" : "Waiting for backend"}
-              </span>
-            </div>
-
-            <div className="metric-card">
-              <div className="metric-card-top">
-                <div className="metric-symbol error-symbol">!</div>
-                <span className="live-badge">
-                  <span className="live-dot" />
-                  {isOnline ? "Live" : "Offline"}
-                </span>
-              </div>
-
-              <p className="metric-label">Error Count</p>
-              <h3>{metrics.errorCount}</h3>
-              <span className="metric-warning">
-                {isOnline ? "Live backend metric" : "Waiting for backend"}
-              </span>
-            </div>
-
-            <div className="metric-card">
-              <div className="metric-card-top">
-                <div className="metric-symbol rate-symbol">%</div>
-                <span className="live-badge">
-                  <span className="live-dot" />
-                  {isOnline ? "Live" : "Offline"}
-                </span>
-              </div>
-
-              <p className="metric-label">Error Rate</p>
-              <h3>{metrics.errorRatePercent}%</h3>
-              <span className="metric-positive">
-                {isOnline ? "Live backend metric" : "Waiting for backend"}
-              </span>
-            </div>
-
-            <div className="metric-card">
-              <div className="metric-card-top">
-                <div className="metric-symbol lag-symbol">◷</div>
-                <span className="live-badge">
-                  <span className="live-dot" />
-                  {isOnline ? "Live" : "Offline"}
-                </span>
-              </div>
-
-              <p className="metric-label">Replication Lag</p>
-              <h3>{metrics.lagMs} ms</h3>
-              <span className="metric-positive">
-                {isOnline ? "Live backend metric" : "Waiting for backend"}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section className="activity-section">
-          <div className="section-header">
-            <div>
-              <h2>Recent Activity</h2>
-              <p>
-                {isOnline
-                  ? "Live updates from the backend"
-                  : "Backend activity will appear when connected"}
+              <p className="overview-subtitle">
+                Track database activity and migration performance
               </p>
-            </div>
 
-            <span className="activity-live-badge">
-              <span className="live-dot" />
-              {isOnline ? "Live Updates" : "Offline"}
-            </span>
-          </div>
+              <div className="metrics-grid">
+                {/* Queries Replayed */}
+                <div className="metric-card">
+                  <div className="metric-card-top">
+                    <div className="metric-symbol queries-symbol">
+                      ↻
+                    </div>
 
-          <div className="activity-list">
-            {activity.length === 0 ? (
-              <div className="empty-activity">
-                {isLoading
-                  ? "Connecting to ShadowBase backend..."
-                  : isOnline
-                    ? "Waiting for live activity..."
-                    : "No live activity available. Check the backend connection."}
-              </div>
-            ) : (
-              activity.map((item) => (
-                <div className="activity-item" key={item.id}>
-                  <div className="activity-status">✓</div>
-
-                  <div className="activity-content">
-                    <h3>{item.title}</h3>
-                    <p>{item.description}</p>
+                    <span className="live-badge">
+                      <span className="live-dot" />
+                      {isOnline ? "Live" : "Offline"}
+                    </span>
                   </div>
 
-                  <span className="activity-time">{item.time}</span>
-                </div>
-              ))
-            )}
-          </div>
+                  <p className="metric-label">
+                    Queries Replayed
+                  </p>
 
-          
-        </section>
+                  <h3>
+                    {metrics.queriesReplayed.toLocaleString()}
+                  </h3>
+
+                  <span className="metric-positive">
+                    {isOnline
+                      ? "Live backend metric"
+                      : "Waiting for backend"}
+                  </span>
+                </div>
+
+                {/* Error Count */}
+                <div className="metric-card">
+                  <div className="metric-card-top">
+                    <div className="metric-symbol error-symbol">
+                      !
+                    </div>
+
+                    <span className="live-badge">
+                      <span className="live-dot" />
+                      {isOnline ? "Live" : "Offline"}
+                    </span>
+                  </div>
+
+                  <p className="metric-label">
+                    Error Count
+                  </p>
+
+                  <h3>{metrics.errorCount}</h3>
+
+                  <span className="metric-warning">
+                    {isOnline
+                      ? "Live backend metric"
+                      : "Waiting for backend"}
+                  </span>
+                </div>
+
+                {/* Error Rate */}
+                <div className="metric-card">
+                  <div className="metric-card-top">
+                    <div className="metric-symbol rate-symbol">
+                      %
+                    </div>
+
+                    <span className="live-badge">
+                      <span className="live-dot" />
+                      {isOnline ? "Live" : "Offline"}
+                    </span>
+                  </div>
+
+                  <p className="metric-label">
+                    Error Rate
+                  </p>
+
+                  <h3>
+                    {metrics.errorRatePercent}%
+                  </h3>
+
+                  <span className="metric-positive">
+                    {isOnline
+                      ? "Live backend metric"
+                      : "Waiting for backend"}
+                  </span>
+                </div>
+
+                {/* Replication Lag */}
+                <div className="metric-card">
+                  <div className="metric-card-top">
+                    <div className="metric-symbol lag-symbol">
+                      ◷
+                    </div>
+
+                    <span className="live-badge">
+                      <span className="live-dot" />
+                      {isOnline ? "Live" : "Offline"}
+                    </span>
+                  </div>
+
+                  <p className="metric-label">
+                    Replication Lag
+                  </p>
+
+                  <h3>{metrics.lagMs} ms</h3>
+
+                  <span className="metric-positive">
+                    {isOnline
+                      ? "Live backend metric"
+                      : "Waiting for backend"}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Recent Activity */}
+            <section className="activity-section">
+              <div className="section-header">
+                <div>
+                  <h2>Recent Activity</h2>
+
+                  <p>
+                    {isOnline
+                      ? "Live updates from the backend"
+                      : "Backend activity will appear when connected"}
+                  </p>
+                </div>
+
+                <span className="activity-live-badge">
+                  <span className="live-dot" />
+                  {isOnline ? "Live Updates" : "Offline"}
+                </span>
+              </div>
+
+              <div className="activity-list">
+                {activity.length === 0 ? (
+                  <div className="empty-activity">
+                    {isLoading
+                      ? "Connecting to ShadowBase backend..."
+                      : isOnline
+                        ? "Waiting for live activity..."
+                        : "No live activity available. Check the backend connection."}
+                  </div>
+                ) : (
+                  activity.map((item) => (
+                    <div
+                      className="activity-item"
+                      key={item.id}
+                    >
+                      <div className="activity-status">
+                        ✓
+                      </div>
+
+                      <div className="activity-content">
+                        <h3>{item.title}</h3>
+
+                        <p>{item.description}</p>
+                      </div>
+
+                      <span className="activity-time">
+                        {item.time}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </>
+        )}
       </main>
     </div>
   );
