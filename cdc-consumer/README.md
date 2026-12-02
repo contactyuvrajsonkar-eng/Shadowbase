@@ -111,7 +111,7 @@ If the connector's decimal mode or database column scale changes, the parsing lo
 
 ### Event structure
 
-The project's `docker-compose.yml` configuration disables schemas. As a result, events do not include a `payload` wrapper.
+The current events carry the schema and the payload. The parser and the replay-mapper read both shapes. DebeziumEventAdapter leaves schema-enabled messages unchanged and wraps schema-less ones, so total_amount (NUMERIC(10,2), scale 2) can still be decoded.
 
 The parser supports both event structures:
 - Events without a `payload` wrapper
