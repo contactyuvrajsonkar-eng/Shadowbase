@@ -6,12 +6,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 
+import java.util.UUID;
+
 /**
  * Internal object (never sent to the client) that bundles everything we know
  * about one sandbox: its public details, the live Docker container and its scoreboard.
  */
 public class SandboxRecord {
-
+    // Kafka consumer group of this sandbox. Sandbox ids restart at sbx-001 after every backend
+    // restart, so the random part stops a new sandbox from resuming an old sandbox's offsets.
+    private final String replayGroupId;
     private final String sandboxId;
     private final String name;
     private final Instant createdAt;
@@ -30,6 +34,7 @@ public class SandboxRecord {
         this.createdAt = createdAt;
         this.container = container;
         this.status = status;
+        this.replayGroupId = "sandbox-" + sandboxId + "-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
     public String getSandboxId() { return sandboxId; }
@@ -39,4 +44,5 @@ public class SandboxRecord {
     public SandboxTelemetry getTelemetry() { return telemetry; }
     public SandboxStatus getStatus() { return status; }
     public void setStatus(SandboxStatus status) { this.status = status; }
+     public String getReplayGroupId() { return replayGroupId; }
 }
