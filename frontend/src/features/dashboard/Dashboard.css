@@ -780,3 +780,97 @@ body {
     font-size: 12px;
   }
 }
+/* =========================================
+   SIDEBAR NAVIGATION
+========================================= */
+
+.sidebar-nav .nav-item {
+  background: transparent !important;
+  color: #c8cbe2 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.sidebar-nav .nav-item:hover {
+  background: rgba(92, 78, 190, 0.28) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-nav .nav-item.active {
+  background: #39327d !important;
+  color: #ffffff !important;
+}
+
+.sidebar-nav .nav-item.active:hover {
+  background: #453b91 !important;
+  color: #ffffff !important;
+}
+/* =========================================
+   SYSTEM STATUS - NEW STYLE
+========================================= */
+
+.system-status {
+  padding: 16px 18px !important;
+
+  background: #ffffff !important;
+  border: 1px solid #dfe4f2 !important;
+  border-radius: 14px !important;
+
+  box-shadow: 0 6px 18px rgba(30, 40, 90, 0.08) !important;
+
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.online-indicator {
+  width: 10px !important;
+  height: 10px !important;
+  min-width: 10px !important;
+
+  border-radius: 50% !important;
+}
+
+.online-indicator.online {
+  background: #22c55e !important;
+  box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.12) !important;
+}
+
+.online-indicator.offline {
+  background: #ef4444 !important;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12) !important;
+}
+
+.system-title {
+  color: #172554 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+.last-updated {
+  margin-top: 4px !important;
+
+  color: #8992ad !important;
+  font-size: 10px !important;
+}
+
+.retry-button {
+  margin-left: auto !important;
+
+  padding: 6px 10px !important;
+
+  border: none !important;
+  border-radius: 7px !important;
+
+  background: #4f46e5 !important;
+  color: #ffffff !important;
+
+  font-size: 10px !important;
+  font-weight: 600 !important;
+
+  cursor: pointer !important;
+}
+
+.retry-button:hover {
+  background: #4338ca !important;
+}
