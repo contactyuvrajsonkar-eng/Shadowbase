@@ -77,7 +77,7 @@ Supported tables: `customers` and `orders`
 - A null Kafka value (tombstone) is ignored.
 - Debezium Decimal values are decoded using the scale in the event schema.
 
-The module currently creates SQL plans; Kafka consumption and SQL execution against PostgreSQL are not implemented here.
+`DebeziumReplayService.replayAndCommitDatabase()` executes a mapped plan using a caller-provided sandbox JDBC connection with auto-commit disabled. For mapped events, it commits the database transaction after successful execution and rolls it back on mapping or SQL failure. A tombstone returns an empty result without executing SQL. Kafka consumption and offset management are not implemented here; the consumer should commit its offset only after this method returns successfully.
 
 To run the manual demo from the project root:
 
