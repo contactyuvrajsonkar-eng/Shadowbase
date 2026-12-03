@@ -122,3 +122,7 @@ The parser supports both event structures:
 **Current scope:** This application reads, parses, converts, and prints CDC events. It does not apply those events to another database.
 
 **Next step:** Use the parsed events as input for the CDC-to-sandbox replay process.
+
+
+Tests run from the repo root with mvnw.cmd test, which builds replay-mapper first.
+The consumer runs from its own folder with mvnw.cmd compile exec:java.
