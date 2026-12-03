@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import "./Dashboard.css";
-
 import ErrorMonitor from "./ErrorMonitor";
-import { getMetrics, connectToEvents } from "./api";
+import { connectToEvents, getMetrics } from "./api";
+import "./Dashboard.css";
 
 function Dashboard() {
   const [activePage, setActivePage] = useState("dashboard");
@@ -19,63 +18,51 @@ function Dashboard() {
   const [activity, setActivity] = useState([]);
   const [currentTime, setCurrentTime] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [sqlErrors, setSqlErrors] = useState([]);
 
   const sandboxId = import.meta.env.VITE_SANDBOX_ID;
 
-  // Update clock
+  // Update current time
   useEffect(() => {
     const updateTime = () => {
       setCurrentTime(
-        new Date().toLocaleTimeString("en-US", {
-          hour: "numeric",
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
-          hour12: true,
         })
       );
     };
 
     updateTime();
 
-    const timer = setInterval(updateTime, 1000);
+    const interval = setInterval(updateTime, 1000);
 
-    return () => clearInterval(timer);
+    return () => clearInterval(interval);
   }, []);
 
-  // Connect to real backend API and SSE
+  // Connect to backend
   useEffect(() => {
     let cancelled = false;
     let eventSource;
 
     const loadBackend = async () => {
-      if (!sandboxId) {
-        setIsLoading(false);
-        setIsOnline(false);
-        return;
-      }
-
       setIsLoading(true);
 
       try {
-        const data = await getMetrics(sandboxId);
+        // Get initial metrics
+        const initialMetrics = await getMetrics(sandboxId);
 
         if (cancelled) return;
 
-        setMetrics(data);
+        setMetrics(initialMetrics);
         setIsOnline(true);
 
-        setActivity((previous) => [
-          {
-            id: `api-${Date.now()}`,
-            title: "Backend connected",
-            description: "Live metrics received from ShadowBase API",
-            time: "Just now",
-          },
-          ...previous,
-        ].slice(0, 5));
-
+        // Connect to live SSE events
         eventSource = connectToEvents(
           sandboxId,
+
+          // Metrics event
           (eventData) => {
             if (cancelled) return;
 
@@ -94,6 +81,20 @@ function Dashboard() {
               ...previous,
             ].slice(0, 5));
           },
+
+          // SQL error event
+          (sqlError) => {
+            if (cancelled) return;
+
+            console.log("SQL error received:", sqlError);
+             setSqlErrors((previous) => [
+            sqlError,
+           ...previous,
+            ].slice(0, 20));
+
+          },
+
+          // Connection error
           () => {
             if (!cancelled) {
               setIsOnline(false);
@@ -197,7 +198,7 @@ function Dashboard() {
       {/* Main Content */}
       <main className="main-content">
         {activePage === "errors" ? (
-          <ErrorMonitor />
+          <ErrorMonitor sqlErrors={sqlErrors} />
         ) : (
           <>
             {/* Dashboard Header */}
@@ -383,6 +384,5 @@ function Dashboard() {
     </div>
   );
 }
-
 
 export default Dashboard;

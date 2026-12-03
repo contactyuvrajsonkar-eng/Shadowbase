@@ -12,7 +12,12 @@ export async function getMetrics(sandboxId) {
   return response.json();
 }
 
-export function connectToEvents(sandboxId, onMetrics, onError) {
+export function connectToEvents(
+  sandboxId,
+  onMetrics,
+  onSqlError,
+  onError
+) {
   const eventSource = new EventSource(
     `${API_BASE_URL}/sandboxes/${sandboxId}/events`
   );
@@ -23,6 +28,15 @@ export function connectToEvents(sandboxId, onMetrics, onError) {
       onMetrics(data);
     } catch (error) {
       onError?.(new Error("Invalid metrics event received."));
+    }
+  });
+
+  eventSource.addEventListener("sql-error", (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      onSqlError?.(data);
+    } catch (error) {
+      onError?.(new Error("Invalid SQL error event received."));
     }
   });
 
