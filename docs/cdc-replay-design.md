@@ -11,6 +11,8 @@ must run against the sandbox database.
 
 ## Event Handling
 
+The event table below describes the normalized Debezium schema/payload map expected by `replay-mapper`. The included Docker Compose configuration disables JSON converter schemas, so raw Kafka events instead have top-level `op`, `before`, `after`, and `source` fields. A boundary adapter must normalize those flat records before mapping. It must also decode a schema-less Base64 Decimal such as `total_amount` using scale 2.
+
 Before processing an event, allow only the expected topics and the
 `public.customers` and `public.orders` tables.
 
