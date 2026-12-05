@@ -6,6 +6,11 @@ function ErrorMonitor({ sqlErrors = [] }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [operationFilter, setOperationFilter] = useState("ALL");
 
+  const clearFilters = () => {
+    setSearchTerm("");
+    setOperationFilter("ALL");
+  };
+
   const filteredErrors = sqlErrors.filter((error) => {
     const searchText = [
       error.operation,
@@ -82,7 +87,6 @@ function ErrorMonitor({ sqlErrors = [] }) {
             </div>
           </div>
 
-          {/* Search and Filter */}
           <div className="error-controls">
             <input
               type="text"
@@ -118,6 +122,12 @@ function ErrorMonitor({ sqlErrors = [] }) {
               <div className="empty-errors">
                 <h3>No matching errors found</h3>
                 <p>Try another search or operation filter.</p>
+                <button
+                  className="clear-filters-button"
+                  onClick={clearFilters}
+                >
+                  Clear Filters
+                </button>
               </div>
             ) : (
               <table className="error-table">
