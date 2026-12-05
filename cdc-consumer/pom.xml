@@ -12,6 +12,9 @@
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+         <!-- The class that exec:java runs. Override with -Dexec.mainClass=... -->
+        <exec.mainClass>com.shadowbase.cdc.TestConsumer</exec.mainClass>
+
     </properties>
 
     <dependencies>
@@ -36,6 +39,21 @@
             <version>1.7.36</version>
         </dependency>
 
+        <!-- The event-to-SQL mapper. Built from source by the root pom (see the root pom.xml) -->
+        <dependency>
+            <groupId>com.shadowbase</groupId>
+            <artifactId>replay-mapper</artifactId>
+            <version>1.0-SNAPSHOT</version>
+        </dependency>
+
+          <!-- JDBC driver for the shadow database (used at runtime through DriverManager) -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.14</version>
+            <scope>runtime</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -43,13 +61,19 @@
             <scope>test</scope>
         </dependency>
 
-         <dependency>
-         <groupId>com.shadowbase</groupId>
-         <artifactId>replay-mapper</artifactId>
-         <version>1.0-SNAPSHOT</version>
-         <scope>test</scope>
-     </dependency>
-
+       <!-- Real PostgreSQL in Docker for the replay integration test -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <version>2.0.5</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <version>2.0.5</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -71,7 +95,7 @@
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.7.0</version>
                 <configuration>
-                    <mainClass>com.shadowbase.cdc.TestConsumer</mainClass>
+                    <mainClass>${exec.mainClass}</mainClass>
                 </configuration>
             </plugin>
         </plugins>

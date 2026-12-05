@@ -1,0 +1,267 @@
+package com.shadowbase.cdc.replay;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.shadowbase.replay.DebeziumSqlMapper.SqlPlan;
+
+/** Unit tests of the replay rules. No Docker, Kafka or database: the executor follows a script. */
+class StreamReplayerTest {
+
+    private static final String ORDERS = "shadowbase.public.orders";
+    private static final String CUSTOMERS = "shadowbase.public.customers";
+    private static final PartitionKey ORDERS_P0 = new PartitionKey(ORDERS, 0);
+    private static final PartitionKey CUSTOMERS_P0 = new PartitionKey(CUSTOMERS, 0);
+
+    /** What the fake database does with a plan: return the number of changed rows, or throw. */
+    @FunctionalInterface
+    private interface Script {
+        int run(String label) throws SQLException;
+    }
+
+    /** Remembers every plan it is asked to run, then lets the script decide the result. */
+    private static final class FakeExecutor implements PlanExecutor {
+        final List<String> log = new ArrayList<>();
+        Script script = label -> 1;
+
+        @Override
+        public int execute(Connection connection, SqlPlan plan) throws SQLException {
+            String label = label(plan);
+            log.add(label);
+            return script.run(label);
+        }
+    }
+
+    private final FakeExecutor executor = new FakeExecutor();
+
+    private StreamReplayer replayer(int maxFkAttempts) {
+        return new StreamReplayer(jsonReader(), executor, () -> null, ReplayListener.NONE, maxFkAttempts);
+    }
+
+    private static JsonReader jsonReader() {
+        return new JacksonJsonReader();
+    }
+
+    // ------------------------------------------------------------------ ordering
+
+    @Test
+    void eventsOfTwoTopics_areAppliedInLsnOrder() throws SQLException {
+        BatchResult result = replayer(3).process(List.of(
+                record(ORDERS, 0, 10, "c", 200, order(10, 3)),
+                record(CUSTOMERS, 0, 3, "c", 100, customer(3))));
+
+        assertEquals(List.of("INSERT customers 3", "INSERT orders 10"), executor.log);
+        assertEquals(2, result.applied().size());
+        assertTrue(result.failures().isEmpty());
+        assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
+        assertEquals(1L, result.nextOffsets().get(CUSTOMERS_P0));
+    }
+
+    @Test
+    void sameLsn_customerFirstForInserts_andLastForDeletes() throws SQLException {
+        StreamReplayer replayer = replayer(3);
+        replayer.process(List.of(
+                record(ORDERS, 0, 10, "c", 100, order(10, 3)),
+                record(CUSTOMERS, 0, 3, "c", 100, customer(3))));
+        replayer.process(List.of(
+                record(CUSTOMERS, 1, 3, "d", 300, "null"),
+                record(ORDERS, 1, 10, "d", 300, "null")));
+
+        assertEquals(List.of("INSERT customers 3", "INSERT orders 10",
+                "DELETE orders 10", "DELETE customers 3"), executor.log);
+    }
+
+    @Test
+    void eachPartitionKeepsItsOwnOrder_evenWhenLsnGoesBackwards() throws SQLException {
+        replayer(3).process(List.of(
+                record(ORDERS, 5, 10, "c", 300, order(10, 3)),
+                record(ORDERS, 6, 10, "u", 100, order(10, 3)),
+                record(CUSTOMERS, 0, 3, "c", 200, customer(3))));
+
+        assertEquals(List.of("INSERT customers 3", "INSERT orders 10", "UPDATE orders 10"), executor.log);
+    }
+
+    @Test
+    void tombstone_isIgnored_andItsOffsetAdvances() throws SQLException {
+        BatchResult result = replayer(3).process(List.of(
+                record(ORDERS, 0, 10, "d", 100, "null"),
+                new CdcRecord(ORDERS, 0, 1, "{\"id\":10}", null)));
+
+        assertEquals(1, result.applied().size());
+        assertEquals(1, result.ignored());
+        assertEquals(2L, result.nextOffsets().get(ORDERS_P0));
+    }
+
+    // ------------------------------------------------------------------ foreign keys
+
+    @Test
+    void foreignKeyFailure_parksTheEvent_andHoldsBackTheLaterEventsOfThatPartition() throws SQLException {
+        int[] failuresLeft = {2};
+        executor.script = label -> {
+            if (label.equals("INSERT orders 10") && failuresLeft[0]-- > 0) {
+                throw new SQLException("violates foreign key constraint", "23503");
+            }
+            return 1;
+        };
+        StreamReplayer replayer = replayer(10);
+
+        BatchResult first = replayer.process(List.of(
+                record(ORDERS, 0, 10, "c", 100, order(10, 3)),
+                record(ORDERS, 1, 10, "u", 110, order(10, 3))));
+        assertTrue(first.applied().isEmpty());
+        assertEquals(2, first.waiting());
+        assertEquals(0L, first.nextOffsets().get(ORDERS_P0));       // nothing is committed past the parked event
+        assertEquals(List.of("INSERT orders 10"), executor.log);    // the UPDATE behind it did not run
+
+        BatchResult second = replayer.process(List.of());           // retry, fails again
+        assertEquals(2, second.waiting());
+        assertEquals(List.of("INSERT orders 10", "INSERT orders 10"), executor.log);
+
+        BatchResult third = replayer.process(List.of());            // retry, works
+        assertEquals(2, third.applied().size());
+        assertEquals(0, third.waiting());
+        assertEquals(2L, third.nextOffsets().get(ORDERS_P0));
+        assertEquals(List.of("INSERT orders 10", "INSERT orders 10", "INSERT orders 10", "UPDATE orders 10"),
+                executor.log);
+    }
+
+    @Test
+    void retriesExhausted_recordsTheFailure_unblocksThePartition_andOffsetsMoveOn() throws SQLException {
+        executor.script = label -> {
+            if (label.equals("INSERT orders 10")) {
+                throw new SQLException("violates foreign key constraint", "23503");
+            }
+            return 1;
+        };
+        StreamReplayer replayer = replayer(3);
+
+        replayer.process(List.of(
+                record(ORDERS, 0, 10, "c", 100, order(10, 99)),
+                record(ORDERS, 1, 11, "c", 110, order(11, 1))));
+        replayer.process(List.of());
+        BatchResult last = replayer.process(List.of());              // third try: give up
+
+        assertEquals(1, last.failures().size());
+        ReplayFailure failure = last.failures().get(0);
+        assertEquals(ReplayFailure.Reason.FK_RETRIES_EXHAUSTED, failure.reason());
+        assertEquals("23503", failure.sqlState());
+        assertEquals(3, failure.attempts());
+        assertEquals(0L, failure.record().offset());
+        assertEquals(1, last.applied().size());                       // the event behind it ran after all
+        assertEquals(0, last.waiting());
+        assertEquals(2L, last.nextOffsets().get(ORDERS_P0));          // offsets moved past the skipped event
+    }
+
+    // ------------------------------------------------------------------ other failures
+
+    @Test
+    void updateThatChangesNoRow_isReported() throws SQLException {
+        executor.script = label -> label.startsWith("UPDATE") ? 0 : 1;
+
+        BatchResult result = replayer(3).process(List.of(record(ORDERS, 0, 10, "u", 100, order(10, 3))));
+
+        assertEquals(ReplayFailure.Reason.ROW_NOT_FOUND, result.failures().get(0).reason());
+        assertEquals("02000", result.failures().get(0).sqlState());
+        assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
+    }
+
+    @Test
+    void deleteThatChangesNoRow_isNotAnError() throws SQLException {
+        executor.script = label -> label.startsWith("DELETE") ? 0 : 1;
+
+        BatchResult result = replayer(3).process(List.of(record(ORDERS, 0, 10, "d", 100, "null")));
+
+        assertEquals(1, result.applied().size());
+        assertTrue(result.failures().isEmpty());
+    }
+
+    @Test
+    void otherSqlError_isReportedWithoutRetry_andLaterEventsStillRun() throws SQLException {
+        executor.script = label -> {
+            if (label.startsWith("UPDATE orders")) {
+                throw new SQLException("column \"status\" of relation \"orders\" does not exist", "42703");
+            }
+            return 1;
+        };
+
+        BatchResult result = replayer(3).process(List.of(
+                record(ORDERS, 0, 10, "u", 100, order(10, 3)),
+                record(CUSTOMERS, 0, 3, "c", 200, customer(3))));
+
+        assertEquals(ReplayFailure.Reason.SQL_ERROR, result.failures().get(0).reason());
+        assertEquals("42703", result.failures().get(0).sqlState());
+        assertEquals(1, result.failures().get(0).attempts());
+        assertEquals(List.of("UPDATE orders 10", "INSERT customers 3"), executor.log); // no second UPDATE
+        assertEquals(1, result.applied().size());
+    }
+
+    @Test
+    void unreadableMessage_isReportedAsDecodeFailure() throws SQLException {
+        BatchResult result = replayer(3).process(List.of(new CdcRecord(ORDERS, 0, 0, "{\"id\":1}", "not json")));
+
+        assertEquals(ReplayFailure.Reason.DECODE, result.failures().get(0).reason());
+        assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
+    }
+
+    // ------------------------------------------------------------------ database down
+
+    @Test
+    void databaseDown_keepsTheEvents_andTheyRunExactlyOnceWhenItIsBack() throws SQLException {
+        boolean[] down = {true};
+        executor.script = label -> {
+            if (down[0]) {
+                throw new SQLException("connection lost", "08006");
+            }
+            return 1;
+        };
+        StreamReplayer replayer = replayer(3);
+
+        assertThrows(SQLException.class,
+                () -> replayer.process(List.of(record(ORDERS, 0, 10, "c", 100, order(10, 3)))));
+
+        down[0] = false;
+        BatchResult result = replayer.process(List.of());
+
+        assertEquals(1, result.applied().size());
+        assertEquals(List.of("INSERT orders 10", "INSERT orders 10"), executor.log); // one failed try, one good
+        assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static String label(SqlPlan plan) {
+        String sql = plan.sql().replaceAll("\\s+", " ").trim();
+        String verb = sql.substring(0, sql.indexOf(' '));
+        String table = sql.contains("public.customers") ? "customers" : "orders";
+        List<Object> p = plan.parameters();
+        Object id = verb.equals("UPDATE") ? p.get(p.size() - 1) : p.get(0);
+        return verb + " " + table + " " + id;
+    }
+
+    // A flat (schema-less) Debezium event, like the replayer's adapter expects for old messages
+    private static CdcRecord record(String topic, long offset, long id, String op, long lsn, String after) {
+        String table = topic.substring(topic.lastIndexOf('.') + 1);
+        String value = "{\"before\":null,\"after\":" + after
+                + ",\"source\":{\"db\":\"shadowbase_prod\",\"schema\":\"public\",\"table\":\"" + table
+                + "\",\"lsn\":" + lsn + ",\"ts_ms\":1764151200000},\"op\":\"" + op + "\",\"ts_ms\":1764151200000}";
+        return new CdcRecord(topic, 0, offset, "{\"id\":" + id + "}", value);
+    }
+
+    private static String order(long id, long customerId) {
+        return "{\"id\":" + id + ",\"customer_id\":" + customerId
+                + ",\"status\":\"NEW\",\"total_amount\":\"BNI=\",\"created_at\":\"2026-11-26T10:00:00.123456Z\"}";
+    }
+
+    private static String customer(long id) {
+        return "{\"id\":" + id + ",\"full_name\":\"Test\",\"email\":\"t" + id
+                + "@example.com\",\"created_at\":\"2026-11-26T10:00:00.123456Z\"}";
+    }
+}
