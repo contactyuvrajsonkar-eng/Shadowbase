@@ -2,7 +2,6 @@ package com.shadowbase.cdc.replay;
 
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -61,7 +60,7 @@ public final class KafkaReplayLoop {
             consumer = kafka;
             kafka.subscribe(topics);
 
-            Map<TopicPartition, Long> committed = new HashMap<>();
+            ReplayCycle cycle = new ReplayCycle(replayer, offsets -> commitToKafka(kafka, offsets));
             long lastActivity = System.currentTimeMillis();
 
             while (running) {
@@ -73,14 +72,14 @@ public final class KafkaReplayLoop {
 
                 BatchResult result;
                 try {
-                    result = replayer.process(batch); // applies the events: every one is committed to the database
+                    // applies the events (each one is committed to the database) and only then commits the offsets
+                    result = cycle.step(batch);
                 } catch (SQLException e) {
                     System.err.println("Shadow database not reachable, trying again: " + e.getMessage());
                     Thread.sleep(1000);
                     continue; // no commit: the events stay in the replayer
                 }
 
-                commit(kafka, result.nextOffsets(), committed); // only now the Kafka offsets
 
                 long now = System.currentTimeMillis();
                 boolean busy = !batch.isEmpty() || result.waiting() > 0 || kafka.assignment().isEmpty();
@@ -104,17 +103,11 @@ public final class KafkaReplayLoop {
         }
     }
 
-    // Commits only the partitions whose offset changed
-    private static void commit(KafkaConsumer<String, String> kafka, Map<PartitionKey, Long> next,
-                               Map<TopicPartition, Long> committed) {
-        Map<TopicPartition, OffsetAndMetadata> toCommit = next.entrySet().stream()
-                .map(e -> Map.entry(new TopicPartition(e.getKey().topic(), e.getKey().partition()), e.getValue()))
-                .filter(e -> !e.getValue().equals(committed.get(e.getKey())))
-                .collect(Collectors.toMap(Map.Entry::getKey, e -> new OffsetAndMetadata(e.getValue())));
-        if (toCommit.isEmpty()) {
-            return;
-        }
+    private static void commitToKafka(KafkaConsumer<String, String> kafka, Map<PartitionKey, Long> offsets) {
+        Map<TopicPartition, OffsetAndMetadata> toCommit = offsets.entrySet().stream()
+                .collect(Collectors.toMap(
+                        e -> new TopicPartition(e.getKey().topic(), e.getKey().partition()),
+                        e -> new OffsetAndMetadata(e.getValue())));
         kafka.commitSync(toCommit);
-        toCommit.forEach((partition, offset) -> committed.put(partition, offset.offset()));
     }
 }

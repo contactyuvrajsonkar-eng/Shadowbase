@@ -235,6 +235,85 @@ class StreamReplayerTest {
         assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
     }
 
+    // ------------------------------------------------------------------ retry delay and attempt limit
+
+    private StreamReplayer replayerWithDelay(int maxFkAttempts, long delayMs, long[] now) {
+        return new StreamReplayer(jsonReader(), executor, () -> null, ReplayListener.NONE,
+                maxFkAttempts, delayMs, () -> now[0]);
+    }
+
+    private long count(String label) {
+        return executor.log.stream().filter(label::equals).count();
+    }
+
+    private void failForeignKeyOnOrder10() {
+        executor.script = label -> {
+            if (label.equals("INSERT orders 10")) {
+                throw new SQLException("violates foreign key constraint", "23503");
+            }
+            return 1;
+        };
+    }
+
+    @Test
+    void parkedEvent_isNotRetriedBeforeTheDelay_evenWhenProcessIsCalledOften() throws SQLException {
+        failForeignKeyOnOrder10();
+        long[] now = {0};
+        StreamReplayer replayer = replayerWithDelay(5, 1000, now);
+
+        replayer.process(List.of(record(ORDERS, 0, 10, "c", 100, order(10, 3))));   // t = 0: first try
+        assertEquals(1L, count("INSERT orders 10"));
+
+        for (int i = 1; i <= 9; i++) {                                              // t = 100 ... 900
+            now[0] = i * 100L;
+            assertEquals(1, replayer.process(List.of()).waiting());
+        }
+        assertEquals(1L, count("INSERT orders 10"));                                // no retry before 1000 ms
+
+        now[0] = 1000;
+        replayer.process(List.of());
+        assertEquals(2L, count("INSERT orders 10"));                                // second try after the delay
+    }
+
+    @Test
+    void busyTrafficOnAnotherTopic_doesNotUseUpTheRetries() throws SQLException {
+        failForeignKeyOnOrder10();
+        long[] now = {0};
+        StreamReplayer replayer = replayerWithDelay(3, 1000, now);
+
+        replayer.process(List.of(record(ORDERS, 0, 10, "c", 100, order(10, 3))));   // parked at t = 0
+        for (int i = 1; i <= 18; i++) {                                              // a new message every 50 ms
+            now[0] = i * 50L;
+            replayer.process(List.of(record(CUSTOMERS, i, 100 + i, "c", 200 + i, customer(100 + i))));
+        }
+
+        assertEquals(1L, count("INSERT orders 10"));                                // still only the first try
+        assertEquals(18L, executor.log.stream().filter(l -> l.startsWith("INSERT customers")).count());
+    }
+
+    @Test
+    void theLimitMeansTotalTries_theFirstTryPlusTheRetries() throws SQLException {
+        failForeignKeyOnOrder10();
+        long[] now = {0};
+        StreamReplayer replayer = replayerWithDelay(3, 1000, now);
+
+        replayer.process(List.of(record(ORDERS, 0, 10, "c", 100, order(10, 3))));   // try 1 at t = 0
+        now[0] = 1000;
+        replayer.process(List.of());                                                // try 2 (first retry)
+        now[0] = 1999;
+        BatchResult early = replayer.process(List.of());                            // not due yet
+        assertTrue(early.failures().isEmpty());
+        assertEquals(1, early.waiting());
+
+        now[0] = 2000;
+        BatchResult last = replayer.process(List.of());                             // try 3 (second retry): give up
+        assertEquals(1, last.failures().size());
+        assertEquals(ReplayFailure.Reason.FK_RETRIES_EXHAUSTED, last.failures().get(0).reason());
+        assertEquals(3, last.failures().get(0).attempts());
+        assertEquals(3L, count("INSERT orders 10"));                                // 3 tries in total, not 4
+        assertEquals(0, last.waiting());
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static String label(SqlPlan plan) {

@@ -99,6 +99,22 @@ class ReplayIntoPostgresTest {
         assertTrue(orderRows().isEmpty());
     }
 
+    @Test
+    void kafkaOffsetsAreCommittedOnlyAfterTheRowIsVisibleInTheDatabase() throws Exception {
+        List<List<String>> visibleAtKafkaCommit = new ArrayList<>();
+        ReplayCycle cycle = new ReplayCycle(replayer(3), offsets -> {
+            try {
+                visibleAtKafkaCommit.add(orderRows()); // ask the database at the moment of the Kafka commit
+            } catch (SQLException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+
+        cycle.step(List.of(event(0, 0, 60, "c", 1)));
+
+        assertEquals(List.of(List.of("60:NEW:12.34")), visibleAtKafkaCommit);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Connection connect() throws SQLException {
