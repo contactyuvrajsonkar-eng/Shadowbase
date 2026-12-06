@@ -60,7 +60,8 @@ public final class ReplayDemo {
         };
 
         StreamReplayer replayer = new StreamReplayer(new JacksonJsonReader(), new JdbcPlanExecutor(),
-                () -> DriverManager.getConnection(url, user, password), printer, 10);
+                () -> DriverManager.getConnection(url, user, password), printer,
+                10, 1000, System::currentTimeMillis); // 10 tries in total, at least 1 s apart
         KafkaReplayLoop loop = new KafkaReplayLoop(bootstrap, group, TOPICS, replayer, follow ? 0 : 20_000);
         Runtime.getRuntime().addShutdownHook(new Thread(loop::stop));
 

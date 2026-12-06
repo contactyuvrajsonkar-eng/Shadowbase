@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 
 import com.shadowbase.cdc.DebeziumEventAdapter;
@@ -30,9 +31,12 @@ import com.shadowbase.replay.DebeziumSqlMapper.SqlPlan;
  *   <li>The order of one Kafka partition is always kept.</li>
  *   <li>Across the two topics the order is best effort: events are sorted by source.lsn.</li>
  *   <li>Every event runs in its own transaction.</li>
- *   <li>A foreign key failure (23503) parks the event and retries it on the next calls, up to
- *       maxFkAttempts tries. The events behind it in the same partition wait. After the last try
- *       the event is skipped and reported, and the partition goes on.</li>
+ *   <li>A foreign key failure (23503) parks the event. It is tried again only after retryDelayMs
+ *       have passed since its last try (measured with a clock, not by counting calls, so busy Kafka
+ *       traffic cannot use up the retries early). maxFkAttempts is the TOTAL number of tries
+ *       including the first one: 10 means the first try plus 9 retries. The events behind it in
+ *       the same partition wait. After the last try the event is skipped and reported, and the
+ *       partition goes on.</li>
  *   <li>Any other failure is reported and the event is skipped, without a retry.</li>
  *   <li>An UPDATE that changes no row is reported. A DELETE that changes no row is not an error.</li>
  * </ul>
@@ -64,7 +68,8 @@ public final class StreamReplayer {
     /** An event that waits to be applied. sortLsn never goes down inside one partition. */
     private static final class Item {
         final Decoded decoded;
-        int attempts;
+        int attempts;      // tries so far, the first one included
+        long notBefore;    // a parked event is not tried again before this time (ms)
         long sortLsn;
 
         Item(Decoded decoded) {
@@ -81,6 +86,8 @@ public final class StreamReplayer {
     private final ConnectionProvider connections;
     private final ReplayListener listener;
     private final int maxFkAttempts;
+    private final long retryDelayMs;
+    private final LongSupplier clock;
     private final DebeziumSqlMapper mapper = new DebeziumSqlMapper();
 
     // Events that are not applied yet, in the order they were polled
@@ -88,16 +95,32 @@ public final class StreamReplayer {
     // Per partition: the offset after the last message seen
     private final Map<PartitionKey, Long> seen = new HashMap<>();
 
+    /** Without a delay: a parked event is tried on every call. Meant for tests. */
     public StreamReplayer(JsonReader json, PlanExecutor executor, ConnectionProvider connections,
                           ReplayListener listener, int maxFkAttempts) {
+        this(json, executor, connections, listener, maxFkAttempts, 0, System::currentTimeMillis);
+    }
+
+    /**
+     * @param maxFkAttempts total tries of one event that fails on a foreign key (first try included)
+     * @param retryDelayMs  minimum time between two tries of the same parked event
+     * @param clock         current time in milliseconds (a parameter, so tests can control time)
+     */
+    public StreamReplayer(JsonReader json, PlanExecutor executor, ConnectionProvider connections,
+                          ReplayListener listener, int maxFkAttempts, long retryDelayMs, LongSupplier clock) {
         if (maxFkAttempts < 1) {
             throw new IllegalArgumentException("maxFkAttempts must be at least 1");
+        }
+        if (retryDelayMs < 0) {
+            throw new IllegalArgumentException("retryDelayMs must not be negative");
         }
         this.json = json;
         this.executor = executor;
         this.connections = connections;
         this.listener = listener;
         this.maxFkAttempts = maxFkAttempts;
+        this.retryDelayMs = retryDelayMs;
+        this.clock = clock;
     }
 
     /**
@@ -156,6 +179,7 @@ public final class StreamReplayer {
                 .sorted(Comparator.comparingLong((Item i) -> i.sortLsn).thenComparingInt(i -> i.decoded.tieBreak()))
                 .toList();
 
+        long now = clock.getAsLong();
         Set<PartitionKey> blocked = new HashSet<>();
         List<Item> waiting = new ArrayList<>();
         int next = 0;
@@ -164,6 +188,11 @@ public final class StreamReplayer {
                 Item item = ordered.get(next);
                 if (blocked.contains(item.partition())) {
                     waiting.add(item); // an earlier event of this partition is parked: keep the order
+                    continue;
+                }
+                if (item.attempts > 0 && now < item.notBefore) {
+                    blocked.add(item.partition()); // parked, and its next try is not due yet
+                    waiting.add(item);
                     continue;
                 }
                 if (apply(connection, item, applied, failures) == Outcome.PARKED) {
@@ -200,6 +229,7 @@ public final class StreamReplayer {
             item.attempts++;
             boolean foreignKey = FK_VIOLATION.equals(e.getSQLState());
             if (foreignKey && item.attempts < maxFkAttempts) {
+                item.notBefore = clock.getAsLong() + retryDelayMs; // earliest time of the next try
                 return Outcome.PARKED;
             }
             ReplayFailure.Reason reason = foreignKey ? ReplayFailure.Reason.FK_RETRIES_EXHAUSTED
