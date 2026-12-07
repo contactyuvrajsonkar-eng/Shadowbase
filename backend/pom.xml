@@ -73,7 +73,12 @@
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
-
+        <modules>
+         <module>
+         backend
+         <module>
+        </modules>
+         
 	<build>
 		<plugins>
 			<plugin>

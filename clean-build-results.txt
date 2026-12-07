@@ -1,0 +1,21 @@
+Clean checkout of Harsh_Deo 
+3ecf1eb feat: add ReplayCycle so Kafka offsets are committed only after the database commit, and use it in KafkaReplayLoop
+ 
+=== Root build: replay-mapper, cdc-consumer and backend (needs Docker), empty local Maven repository === 
+exit code: 0 
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in com.shadowbase.replay.DebeziumSqlMapperTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.042 s -- in com.shadowbase.replay.SqlPlanExecutorTest
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.065 s -- in com.shadowbase.cdc.DebeziumAdapterMapperTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.shadowbase.cdc.DebeziumEventAdapterTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.175 s -- in com.shadowbase.cdc.DebeziumParserTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.035 s -- in com.shadowbase.cdc.RealEventsTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in com.shadowbase.cdc.replay.ReplayCycleTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.053 s -- in com.shadowbase.cdc.replay.ReplayIntoPostgresTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.111 s -- in com.shadowbase.cdc.replay.StreamReplayerTest
+[INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Reactor Summary for ShadowBase 1.0-SNAPSHOT:
+[INFO] replay-mapper ...................................... SUCCESS [ 11.049 s]
+[INFO] cdc-consumer ....................................... SUCCESS [ 30.832 s]
+[INFO] ShadowBase ......................................... SUCCESS [  0.001 s]
+[INFO] BUILD SUCCESS
