@@ -758,3 +758,16 @@
 .clear-filters-button:hover {
   background: #1d4ed8;
 }
+/* Improved SQL error row hover */
+
+.error-table tbody tr {
+  transition: background-color 0.2s ease;
+}
+
+.error-table tbody tr:hover {
+  background-color: #eef4ff;
+}
+
+.error-table tbody tr:hover td {
+  border-top-color: #dce7ff;
+}
