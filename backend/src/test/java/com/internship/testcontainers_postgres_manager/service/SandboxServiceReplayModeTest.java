@@ -40,6 +40,7 @@ class SandboxServiceReplayModeTest {
         assertSame(simulator, choose(null));
         assertSame(simulator, choose("simulator"));
         assertSame(simulator, choose("SIMULATOR"));
+        assertSame(simulator, choose("  "));
         assertEquals(0, cdcAsked);
     }
 
@@ -50,7 +51,15 @@ class SandboxServiceReplayModeTest {
     }
 
     @Test
-    void unknownModeIsRejected() {
-        assertThrows(IllegalArgumentException.class, () -> choose("kafka"));
+    void debeziumIsAnotherNameForCdc() {
+        assertSame(cdc, choose("debezium"));
+        assertSame(cdc, choose("DEBEZIUM"));
+    }
+
+    @Test
+    void unknownModeIsRejectedWithAClearMessage() {
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> choose("kafka"));
+
+        assertEquals("Unknown replay mode: kafka", error.getMessage());
     }
 }

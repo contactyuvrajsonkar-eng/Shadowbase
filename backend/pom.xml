@@ -72,12 +72,23 @@
 			<artifactId>testcontainers-junit-jupiter</artifactId>
 			<scope>test</scope>
 		</dependency>
+
+		<dependency>
+		   <groupId>com.shadowbase</groupId>
+		   <artifactId>cdc-consumer</artifactId>
+		   <version>1.0-SNAPSHOT</version>
+		</dependency>
+       
+
+	   <dependency>
+		   <groupId>com.shadowbase</groupId>
+		   <artifactId>replay-mapper</artifactId>
+		   <version>1.0-SNAPSHOT</version>
+		</dependency>
+
+
 	</dependencies>
-        <modules>
-         <module>
-         backend
-         <module>
-        </modules>
+        
          
 	<build>
 		<plugins>

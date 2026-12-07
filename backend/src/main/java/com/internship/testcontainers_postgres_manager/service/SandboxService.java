@@ -1,4 +1,6 @@
 package com.internship.testcontainers_postgres_manager.service;
+import com.internship.testcontainers_postgres_manager.service.ReplayEngine;
+import java.util.function.Supplier;
 
 import java.sql.SQLException;
 import java.time.Duration;
@@ -54,6 +56,7 @@ public class SandboxService {
     private final String databaseName;
     private final String username;
     private final int maxSandboxes;
+    private final String replayEngineMode;
 
     // Constructor injection: Spring passes in the shared objects and reads the settings
     public SandboxService(SandboxRegistry registry,
@@ -64,6 +67,7 @@ public class SandboxService {
                           @Value("${sandbox.postgres.image}") String postgresImage,
                           @Value("${sandbox.postgres.database}") String databaseName,
                           @Value("${sandbox.postgres.username}") String username,
+                          @Value("${sandbox.replay.mode}") String replayEngineMode,
                           @Value("${sandbox.max-sandboxes}") int maxSandboxes) {
         this.registry = registry;
         this.seeder = seeder;
@@ -73,8 +77,40 @@ public class SandboxService {
         this.postgresImage = postgresImage;
         this.databaseName = databaseName;
         this.username = username;
+        this.replayEngineMode=replayEngineMode;
         this.maxSandboxes = maxSandboxes;
+        
     }
+
+ 
+public static ReplayEngine chooseReplayEngine(
+        String mode,
+        ReplayEngine engine,
+        Supplier<ReplayEngine> supplier) {
+
+    // Handle null, empty and spaces
+    String normalizedMode = (mode == null || mode.isBlank())
+            ? "SIMULATOR"
+            : mode.trim();
+
+    // Default simulator
+    if ("SIMULATOR".equalsIgnoreCase(normalizedMode)) {
+        return engine;
+    }
+
+    // CDC and Debezium use the CDC replayer
+    else if ("CDC".equalsIgnoreCase(normalizedMode)
+            || "DEBEZIUM".equalsIgnoreCase(normalizedMode)) {
+        return supplier.get();
+    }
+
+    // Reject unsupported modes
+    else {
+        throw new IllegalArgumentException(
+                "Unknown replay mode: " + normalizedMode);
+    }
+}
+
 
     /** Starts a new PostgreSQL container and remembers it. */
     public synchronized SandboxResponse createSandbox(CreateSandboxRequest request) {
