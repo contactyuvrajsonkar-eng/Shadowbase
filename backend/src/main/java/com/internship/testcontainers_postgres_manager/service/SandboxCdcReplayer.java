@@ -27,7 +27,7 @@ import com.shadowbase.cdc.replay.StreamReplayer;
  * the full event stream. Stopping and starting the replay of the same sandbox continues where it stopped.
  */
 @Component
-public class SandboxCdcReplayer implements DisposableBean {
+public class SandboxCdcReplayer implements DisposableBean, ReplayEngine {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxCdcReplayer.class);
     private static final List<String> TOPICS = List.of("shadowbase.public.customers", "shadowbase.public.orders");

@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -22,12 +23,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 
 /**
- * Replay SIMULATOR: while a replay is running it sends a few fixed SQL statements to the
+ * The simulated replay: while a replay is running it sends a few fixed SQL statements to the
  * sandbox's database every interval and records every result in the sandbox's telemetry.
- * It stands in for the real Kafka replay, which can replace this class later.
+ *
+ * <p>The real replay is SandboxCdcReplayer. SandboxService reads sandbox.replay.mode (simulator is the
+ * default) and chooses between the two.
  */
 @Component
-public class SandboxReplayer implements DisposableBean {
+public class SandboxReplayer implements DisposableBean, ReplayEngine {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxReplayer.class);
 
@@ -55,21 +58,45 @@ public class SandboxReplayer implements DisposableBean {
         return thread;
     });
 
-    // sandboxId -> the repeating task of its running replay
+    // sandboxId -> the repeating task of its running simulated replay
     private final Map<String, ScheduledFuture<?>> running = new ConcurrentHashMap<>();
 
     private final long intervalMs;
+    private final boolean cdcMode;
+    private final SandboxCdcReplayer cdc; // null when only the simulator is used (tests)
 
+    /** The simulator. Spring uses this constructor, the tests call it directly. */
+    @Autowired
     public SandboxReplayer(@Value("${sandbox.replay.interval-ms:1000}") long intervalMs) {
+        this(intervalMs, "simulator", null);
+    }
+
+    /**
+     * A replayer that hands over to the CDC replayer in mode cdc, and rejects an unknown mode.
+     * SandboxReplayerModeTest uses it. In the application SandboxService chooses the engine.
+     */
+    public SandboxReplayer(long intervalMs, String mode, SandboxCdcReplayer cdc) {
+        if (!"simulator".equalsIgnoreCase(mode) && !"cdc".equalsIgnoreCase(mode)) {
+            throw new IllegalArgumentException("sandbox.replay.mode must be simulator or cdc, but was: " + mode);
+        }
+        this.cdcMode = "cdc".equalsIgnoreCase(mode);
+        if (cdcMode && cdc == null) {
+            throw new IllegalStateException("sandbox.replay.mode=cdc needs a SandboxCdcReplayer");
+        }
         this.intervalMs = intervalMs;
+        this.cdc = cdc;
     }
 
     public boolean isRunning(String sandboxId) {
-        return running.containsKey(sandboxId);
+        return running.containsKey(sandboxId) || (cdc != null && cdc.isRunning(sandboxId));
     }
 
     /** Starts the replay of a sandbox. Does nothing if it is already running. */
     public void start(SandboxRecord record) {
+        if (cdcMode) {
+            cdc.start(record);
+            return;
+        }
         running.computeIfAbsent(record.getSandboxId(), id ->
                 // FixedDelay: the next round starts only after the previous one finished
                 scheduler.scheduleWithFixedDelay(() -> tick(record),
@@ -78,6 +105,9 @@ public class SandboxReplayer implements DisposableBean {
 
     /** Stops the replay of a sandbox. Does nothing if it is not running. */
     public void stop(String sandboxId) {
+        if (cdc != null) {
+            cdc.stop(sandboxId);
+        }
         ScheduledFuture<?> task = running.remove(sandboxId);
         if (task != null) {
             task.cancel(false); // a round that is already running may finish
