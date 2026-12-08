@@ -1,6 +1,11 @@
+
 import { useCallback, useEffect, useState } from "react";
 import ErrorMonitor from "./ErrorMonitor";
-import { connectToEvents, getMetrics } from "./api";
+import {
+  connectToEvents,
+  getMetrics,
+  getSqlErrors,
+} from "./api";
 import "./Dashboard.css";
 
 function Dashboard() {
@@ -58,6 +63,20 @@ function Dashboard() {
         setMetrics(initialMetrics);
         setIsOnline(true);
 
+        // Load existing SQL errors
+        try {
+          const initialErrors = await getSqlErrors(sandboxId);
+
+          if (cancelled) return;
+
+          setSqlErrors(initialErrors);
+        } catch (error) {
+          console.error(
+            "Failed to load existing SQL errors:",
+            error
+          );
+        }
+
         // Connect to live SSE events
         eventSource = connectToEvents(
           sandboxId,
@@ -87,11 +106,11 @@ function Dashboard() {
             if (cancelled) return;
 
             console.log("SQL error received:", sqlError);
-             setSqlErrors((previous) => [
-            sqlError,
-           ...previous,
-            ].slice(0, 20));
 
+            setSqlErrors((previous) => [
+              sqlError,
+              ...previous,
+            ].slice(0, 20));
           },
 
           // Connection error
@@ -287,9 +306,7 @@ function Dashboard() {
                     Error Rate
                   </p>
 
-                  <h3>
-                    {metrics.errorRatePercent}%
-                  </h3>
+                  <h3>{metrics.errorRatePercent}%</h3>
 
                   <span className="metric-positive">
                     {isOnline
@@ -366,7 +383,6 @@ function Dashboard() {
 
                       <div className="activity-content">
                         <h3>{item.title}</h3>
-
                         <p>{item.description}</p>
                       </div>
 

@@ -11,6 +11,14 @@ function ErrorMonitor({ sqlErrors = [] }) {
     setOperationFilter("ALL");
   };
 
+  const insertErrors = sqlErrors.filter(
+    (error) => error.operation?.toUpperCase() === "INSERT"
+  ).length;
+
+  const updateErrors = sqlErrors.filter(
+    (error) => error.operation?.toUpperCase() === "UPDATE"
+  ).length;
+
   const filteredErrors = sqlErrors.filter((error) => {
     const searchText = [
       error.operation,
@@ -37,7 +45,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
       <header className="error-monitor-header">
         <div className="error-header-left">
           <div>
-            <h1>Live Error Console</h1>
+            <h1>Error Monitor</h1>
             <p>Monitor SQL errors from shadow traffic in real-time</p>
           </div>
         </div>
@@ -54,7 +62,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
         <div className="summary-card active-card">
           <div className="summary-icon">!</div>
           <div className="summary-content">
-            <span>SQL Errors</span>
+            <span>Total SQL Errors</span>
             <strong>{sqlErrors.length}</strong>
           </div>
         </div>
@@ -62,16 +70,16 @@ function ErrorMonitor({ sqlErrors = [] }) {
         <div className="summary-card exception-card">
           <div className="summary-icon">▣</div>
           <div className="summary-content">
-            <span>Exceptions Received</span>
-            <strong>{sqlErrors.length}</strong>
+            <span>INSERT Errors</span>
+            <strong>{insertErrors}</strong>
           </div>
         </div>
 
         <div className="summary-card rate-card">
           <div className="summary-icon">↻</div>
           <div className="summary-content">
-            <span>Live Events</span>
-            <strong>{sqlErrors.length}</strong>
+            <span>UPDATE Errors</span>
+            <strong>{updateErrors}</strong>
           </div>
         </div>
       </section>
@@ -116,7 +124,9 @@ function ErrorMonitor({ sqlErrors = [] }) {
               <div className="empty-errors">
                 <div className="empty-error-icon">✓</div>
                 <h3>No SQL errors received</h3>
-                <p>Waiting for SQL exceptions from shadow traffic...</p>
+                <p>
+                  Waiting for SQL exceptions from shadow traffic...
+                </p>
               </div>
             ) : filteredErrors.length === 0 ? (
               <div className="empty-errors">
@@ -151,7 +161,9 @@ function ErrorMonitor({ sqlErrors = [] }) {
                     >
                       <td className="error-time-cell">
                         {error.occurredAt
-                          ? new Date(error.occurredAt).toLocaleTimeString()
+                          ? new Date(
+                              error.occurredAt
+                            ).toLocaleTimeString()
                           : "--"}
                       </td>
 
