@@ -1,21 +1,271 @@
-Clean checkout of Harsh_Deo 
-3ecf1eb feat: add ReplayCycle so Kafka offsets are committed only after the database commit, and use it in KafkaReplayLoop
- 
-=== Root build: replay-mapper, cdc-consumer and backend (needs Docker), empty local Maven repository === 
-exit code: 0 
-[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in com.shadowbase.replay.DebeziumSqlMapperTest
-[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.042 s -- in com.shadowbase.replay.SqlPlanExecutorTest
+D:\InfoTact Internship\Shadowbase>mvnw clean test
+[INFO] Scanning for projects...
+[INFO] Loaded 24799 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO]
+[INFO] replay-mapper                                                      [jar]
+[INFO] cdc-consumer                                                       [jar]
+[INFO] test-containers-postgres-manager                                   [jar]
+[INFO] ShadowBase                                                         [pom]
+[INFO]
+[INFO] --------------------< com.shadowbase:replay-mapper >--------------------
+[INFO] Building replay-mapper 1.0-SNAPSHOT                                [1/4]
+[INFO]   from replay-mapper\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.5.0:clean (default-clean) @ replay-mapper ---
+[INFO] Deleting D:\InfoTact Internship\Shadowbase\replay-mapper\target
+[INFO]
+[INFO] --- resources:3.5.0:resources (default-resources) @ replay-mapper ---
+[INFO] skip non existing resourceDirectory D:\InfoTact Internship\Shadowbase\replay-mapper\src\main\resources
+[INFO]
+[INFO] --- compiler:3.16.0:compile (default-compile) @ replay-mapper ---
+[INFO] Loaded 64 auto-discovered prefixes for remote repository apache.snapshots (prefixes-apache.snapshots.txt)
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 3 source files with javac [debug release 21] to target\classes
+[INFO]
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ replay-mapper ---
+[INFO] skip non existing resourceDirectory D:\InfoTact Internship\Shadowbase\replay-mapper\src\test\resources
+[INFO]
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ replay-mapper ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 3 source files with javac [debug release 21] to target\test-classes
+[INFO]
+[INFO] --- surefire:3.6.1:test (default-test) @ replay-mapper ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.shadowbase.replay.DebeziumSqlMapperTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.067 s -- in com.shadowbase.replay.DebeziumSqlMapperTest
+[INFO] Running com.shadowbase.replay.SqlPlanExecutorTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.043 s -- in com.shadowbase.replay.SqlPlanExecutorTest
+[INFO]
+[INFO] Results:
+[INFO]
 [INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.065 s -- in com.shadowbase.cdc.DebeziumAdapterMapperTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.005 s -- in com.shadowbase.cdc.DebeziumEventAdapterTest
-[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.175 s -- in com.shadowbase.cdc.DebeziumParserTest
-[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.035 s -- in com.shadowbase.cdc.RealEventsTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.068 s -- in com.shadowbase.cdc.replay.ReplayCycleTest
-[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.053 s -- in com.shadowbase.cdc.replay.ReplayIntoPostgresTest
-[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.111 s -- in com.shadowbase.cdc.replay.StreamReplayerTest
+[INFO]
+[INFO]
+[INFO] --------------------< com.shadowbase:cdc-consumer >---------------------
+[INFO] Building cdc-consumer 1.0-SNAPSHOT                                 [2/4]
+[INFO]   from cdc-consumer\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.5.0:clean (default-clean) @ cdc-consumer ---
+[INFO] Deleting D:\InfoTact Internship\Shadowbase\cdc-consumer\target
+[INFO]
+[INFO] --- resources:3.5.0:resources (default-resources) @ cdc-consumer ---
+[INFO] skip non existing resourceDirectory D:\InfoTact Internship\Shadowbase\cdc-consumer\src\main\resources
+[INFO]
+[INFO] --- compiler:3.16.0:compile (default-compile) @ cdc-consumer ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 20 source files with javac [debug release 21] to target\classes
+[INFO]
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ cdc-consumer ---
+[INFO] Copying 1 resource from src\test\resources to target\test-classes
+[INFO]
+[INFO] --- compiler:3.16.0:testCompile (default-testCompile) @ cdc-consumer ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 7 source files with javac [debug release 21] to target\test-classes
+[INFO]
+[INFO] --- surefire:3.5.2:test (default-test) @ cdc-consumer ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.shadowbase.cdc.DebeziumAdapterMapperTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.shadowbase.cdc.DebeziumAdapterMapperTest
+[INFO] Running com.shadowbase.cdc.DebeziumEventAdapterTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.shadowbase.cdc.DebeziumEventAdapterTest
+[INFO] Running com.shadowbase.cdc.DebeziumParserTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.112 s -- in com.shadowbase.cdc.DebeziumParserTest
+[INFO] Running com.shadowbase.cdc.RealEventsTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.047 s -- in com.shadowbase.cdc.RealEventsTest
+[INFO] Running com.shadowbase.cdc.replay.ReplayCycleTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.046 s -- in com.shadowbase.cdc.replay.ReplayCycleTest
+[INFO] Running com.shadowbase.cdc.replay.ReplayIntoPostgresTest
+[main] INFO org.testcontainers.images.PullPolicy - Image pull policy will be performed by: DefaultPullPolicy()
+[main] INFO org.testcontainers.utility.ImageNameSubstitutor - Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+[main] INFO org.testcontainers.DockerClientFactory - Testcontainers version: 2.0.5
+[main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy - Loaded org.testcontainers.dockerclient.NpipeSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+[main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy - Found Docker environment with local Npipe socket (npipe:////./pipe/docker_engine)
+[main] INFO org.testcontainers.DockerClientFactory - Docker host IP address is localhost
+[main] INFO org.testcontainers.DockerClientFactory - Connected to docker:
+  Server Version: 29.10.1
+  API Version: 1.57
+  Operating System: Docker Desktop
+  Total Memory: 7815 MB
+  Labels:
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+[main] INFO tc.testcontainers/ryuk:0.14.0 - Creating container for image: testcontainers/ryuk:0.14.0
+[main] INFO org.testcontainers.utility.RegistryAuthLocator - Credential helper/store (docker-credential-desktop) does not have credentials for https://index.docker.io/v1/
+[main] INFO tc.testcontainers/ryuk:0.14.0 - Container testcontainers/ryuk:0.14.0 is starting: 7a408cca5a267821809c412057f0c25b13015891582ee2d6ce3cb5811c35e023
+[main] INFO tc.testcontainers/ryuk:0.14.0 - Container testcontainers/ryuk:0.14.0 started in PT0.6040193S
+[main] INFO org.testcontainers.utility.RyukResourceReaper - Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+[main] INFO org.testcontainers.DockerClientFactory - Checking the system...
+[main] INFO org.testcontainers.DockerClientFactory - ?? Docker server version should be at least 1.6.0
+[main] INFO tc.postgres:17-alpine - Creating container for image: postgres:17-alpine
+[main] INFO tc.postgres:17-alpine - Container postgres:17-alpine is starting: e51c20495fa707b656b32c76622a066b294a4b5623a3989eac346bc3a5d04158
+[main] INFO tc.postgres:17-alpine - Container postgres:17-alpine started in PT2.0725228S
+[main] INFO tc.postgres:17-alpine - Container is started (JDBC URL: jdbc:postgresql://localhost:59927/test?loggerLevel=OFF)
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.993 s -- in com.shadowbase.cdc.replay.ReplayIntoPostgresTest
+[INFO] Running com.shadowbase.cdc.replay.StreamReplayerTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s -- in com.shadowbase.cdc.replay.StreamReplayerTest
+[INFO]
+[INFO] Results:
+[INFO]
 [INFO] Tests run: 45, Failures: 0, Errors: 0, Skipped: 0
-[INFO] Reactor Summary for ShadowBase 1.0-SNAPSHOT:
-[INFO] replay-mapper ...................................... SUCCESS [ 11.049 s]
-[INFO] cdc-consumer ....................................... SUCCESS [ 30.832 s]
-[INFO] ShadowBase ......................................... SUCCESS [  0.001 s]
+[INFO]
+[INFO]
+[INFO] -----------< com.internship:testcontainers-postgres-manager >-----------
+[INFO] Building test-containers-postgres-manager 0.0.1-SNAPSHOT           [3/4]
+[INFO]   from backend\pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- clean:3.5.0:clean (default-clean) @ testcontainers-postgres-manager ---
+[INFO] Deleting D:\InfoTact Internship\Shadowbase\backend\target
+[INFO]
+[INFO] --- resources:3.5.0:resources (default-resources) @ testcontainers-postgres-manager ---
+[INFO] Copying 1 resource from src\main\resources to target\classes
+[INFO] Copying 0 resource from src\main\resources to target\classes
+[INFO]
+[INFO] --- compiler:3.15.0:compile (default-compile) @ testcontainers-postgres-manager ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 32 source files with javac [debug parameters release 21] to target\classes
+[INFO]
+[INFO] --- resources:3.5.0:testResources (default-testResources) @ testcontainers-postgres-manager ---
+[INFO] skip non existing resourceDirectory D:\InfoTact Internship\Shadowbase\backend\src\test\resources
+[INFO]
+[INFO] --- compiler:3.15.0:testCompile (default-testCompile) @ testcontainers-postgres-manager ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 10 source files with javac [debug parameters release 21] to target\test-classes
+[INFO]
+[INFO] --- surefire:3.5.6:test (default-test) @ testcontainers-postgres-manager ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO]
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxMigratorIntegrationTest
+SLF4J(W): Class path contains multiple SLF4J providers.
+SLF4J(W): Found provider [ch.qos.logback.classic.spi.LogbackServiceProvider@3e7dd664]
+SLF4J(W): Found provider [org.slf4j.simple.SimpleServiceProvider@5b1ebf56]
+SLF4J(W): See https://www.slf4j.org/codes.html#multiple_bindings for an explanation.
+SLF4J(I): Actual provider is of type [ch.qos.logback.classic.spi.LogbackServiceProvider@3e7dd664]
+22:42:47.364 [main] INFO org.testcontainers.images.PullPolicy -- Image pull policy will be performed by: DefaultPullPolicy()
+22:42:47.371 [main] INFO org.testcontainers.utility.ImageNameSubstitutor -- Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+22:42:47.412 [main] INFO org.testcontainers.DockerClientFactory -- Testcontainers version: 2.0.5
+22:42:47.590 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Loaded org.testcontainers.dockerclient.NpipeSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+22:42:47.939 [main] INFO org.testcontainers.dockerclient.DockerClientProviderStrategy -- Found Docker environment with local Npipe socket (npipe:////./pipe/docker_engine)
+22:42:47.939 [main] INFO org.testcontainers.DockerClientFactory -- Docker host IP address is localhost
+22:42:47.961 [main] INFO org.testcontainers.DockerClientFactory -- Connected to docker:
+  Server Version: 29.10.1
+  API Version: 1.57
+  Operating System: Docker Desktop
+  Total Memory: 7815 MB
+  Labels:
+    com.docker.desktop.address=npipe://\\.\pipe\docker_cli
+22:42:48.037 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Creating container for image: testcontainers/ryuk:0.14.0
+22:42:48.134 [main] INFO org.testcontainers.utility.RegistryAuthLocator -- Credential helper/store (docker-credential-desktop) does not have credentials for https://index.docker.io/v1/
+22:42:48.277 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 is starting: ab1e06047fc0789ece0e8d7ac2f68cf9ab0f2dfd2eff1a77c84180a5274503a7
+22:42:48.579 [main] INFO tc.testcontainers/ryuk:0.14.0 -- Container testcontainers/ryuk:0.14.0 started in PT0.5427824S
+22:42:48.585 [main] INFO org.testcontainers.utility.RyukResourceReaper -- Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+22:42:48.585 [main] INFO org.testcontainers.DockerClientFactory -- Checking the system...
+22:42:48.586 [main] INFO org.testcontainers.DockerClientFactory -- ?? Docker server version should be at least 1.6.0
+22:42:48.587 [main] INFO tc.postgres:17-alpine -- Creating container for image: postgres:17-alpine
+22:42:48.707 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine is starting: 3b1c9f4d757e83856bd8b3544e68cbb427694ea9d93578b3a01268fe1e26f013
+22:42:50.544 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine started in PT1.9578243S
+22:42:50.545 [main] INFO tc.postgres:17-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:59944/test?loggerLevel=OFF)
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.953 s -- in com.internship.testcontainers_postgres_manager.service.SandboxMigratorIntegrationTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxRecordTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in com.internship.testcontainers_postgres_manager.service.SandboxRecordTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxReplayerIntegrationTest
+22:42:51.237 [main] INFO tc.postgres:17-alpine -- Creating container for image: postgres:17-alpine
+22:42:51.359 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine is starting: 4a8daf52b70a352a863a2eca18e8a7550f74aa2f36927a1f1a1ee28f59a7391e
+22:42:53.193 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine started in PT1.9557079S
+22:42:53.193 [main] INFO tc.postgres:17-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:59955/test?loggerLevel=OFF)
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.046 s -- in com.internship.testcontainers_postgres_manager.service.SandboxReplayerIntegrationTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxReplayerModeTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in com.internship.testcontainers_postgres_manager.service.SandboxReplayerModeTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxSeederIntegrationTest
+22:42:54.292 [main] INFO tc.postgres:17-alpine -- Creating container for image: postgres:17-alpine
+22:42:54.411 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine is starting: ea184b51cdbcf5ba9466a5cf48f69326ddf8a1d06640428b972bc4296a30718a
+22:42:56.271 [main] INFO tc.postgres:17-alpine -- Container postgres:17-alpine started in PT1.9791099S
+22:42:56.271 [main] INFO tc.postgres:17-alpine -- Container is started (JDBC URL: jdbc:postgresql://localhost:59966/test?loggerLevel=OFF)
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.415 s -- in com.internship.testcontainers_postgres_manager.service.SandboxSeederIntegrationTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxServiceReplayEngineTest
+22:42:56.717 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingCdcReplayer
+22:42:56.718 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Sandbox sbx-001 deleted, container stopped and removed
+22:42:56.723 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingSimulator
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay started on sandbox sbx-001
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingSimulator
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay started on sandbox sbx-001
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingSimulator
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay started on sandbox sbx-001
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingCdcReplayer
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay started on sandbox sbx-001
+22:42:56.725 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay stopped on sandbox sbx-001
+22:42:56.740 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay engine: RecordingCdcReplayer
+22:42:56.740 [main] INFO com.internship.testcontainers_postgres_manager.service.SandboxService -- Replay started on sandbox sbx-001
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.062 s -- in com.internship.testcontainers_postgres_manager.service.SandboxServiceReplayEngineTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxServiceReplayModeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.internship.testcontainers_postgres_manager.service.SandboxServiceReplayModeTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.SandboxTelemetryTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0 s -- in com.internship.testcontainers_postgres_manager.service.SandboxTelemetryTest
+[INFO] Running com.internship.testcontainers_postgres_manager.service.TelemetryReplayListenerTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in com.internship.testcontainers_postgres_manager.service.TelemetryReplayListenerTest
+[INFO] Running com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests
+22:42:56.865 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests]: TestcontainersPostgresManagerApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+22:42:56.932 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplication for test class com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests
+22:42:56.992 [main] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests]: TestcontainersPostgresManagerApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+22:42:56.992 [main] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplication for test class com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.1.2)
+
+2026-12-08T22:42:57.197+05:30  INFO 4592 --- [testcontainers-postgres-manager] [           main] ontainersPostgresManagerApplicationTests : Starting TestcontainersPostgresManagerApplicationTests using Java 21.0.13.0.3 with PID 4592 (started by Harsh in D:\InfoTact Internship\Shadowbase\backend)
+2026-12-08T22:42:57.197+05:30  INFO 4592 --- [testcontainers-postgres-manager] [           main] ontainersPostgresManagerApplicationTests : No active profile set, falling back to 1 default profile: "default"
+2026-12-08T22:42:57.807+05:30  INFO 4592 --- [testcontainers-postgres-manager] [           main] c.i.t.service.SandboxService             : Replay engine: SandboxReplayer
+2026-12-08T22:42:58.263+05:30  INFO 4592 --- [testcontainers-postgres-manager] [           main] ontainersPostgresManagerApplicationTests : Started TestcontainersPostgresManagerApplicationTests in 1.24 seconds (process running for 11.52)
+2026-12-08T22:42:58.263+05:30  INFO 4592 --- [testcontainers-postgres-manager] [           main] c.i.t.config.DockerStartupCheck          : Docker is reachable for Testcontainers.
+Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+Java HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+WARNING: A Java agent has been loaded dynamically (C:\Users\Harsh\.m2\repository\net\bytebuddy\byte-buddy-agent\1.18.15\byte-buddy-agent-1.18.15.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.875 s -- in com.internship.testcontainers_postgres_manager.TestcontainersPostgresManagerApplicationTests
+[INFO]
+[INFO] Results:
+[INFO]
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0
+[INFO]
+[INFO]
+[INFO] ---------------------< com.shadowbase:shadowbase >----------------------
+[INFO] Building ShadowBase 1.0-SNAPSHOT                                   [4/4]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]
+[INFO] --- clean:3.5.0:clean (default-clean) @ shadowbase ---
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary:
+[INFO]
+[INFO] replay-mapper 1.0-SNAPSHOT ......................... SUCCESS [  3.342 s]
+[INFO] cdc-consumer 1.0-SNAPSHOT .......................... SUCCESS [  7.513 s]
+[INFO] test-containers-postgres-manager 0.0.1-SNAPSHOT .... SUCCESS [ 14.560 s]
+[INFO] ShadowBase 1.0-SNAPSHOT ............................ SUCCESS [  0.009 s]
+[INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  26.039 s
+[INFO] Finished at: 2026-12-08T22:42:59+05:30
+[INFO] ------------------------------------------------------------------------
