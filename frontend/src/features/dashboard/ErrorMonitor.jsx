@@ -45,8 +45,8 @@ function ErrorMonitor({ sqlErrors = [] }) {
       <header className="error-monitor-header">
         <div className="error-header-left">
           <div>
-            <h1>Error Monitor</h1>
-            <p>Monitor SQL errors from shadow traffic in real-time</p>
+            <h1>SQL Error Monitor</h1>
+            <p>Monitor and track SQL errors across shadow traffic in real time</p>
           </div>
         </div>
 
