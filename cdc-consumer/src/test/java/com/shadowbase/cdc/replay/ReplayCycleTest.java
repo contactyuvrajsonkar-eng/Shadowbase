@@ -25,7 +25,7 @@ class ReplayCycleTest {
     private final List<String> events = new ArrayList<>();
 
     private ReplayCycle cycle(PlanExecutor executor) {
-        StreamReplayer replayer = new StreamReplayer(new JacksonJsonReader(), executor, () -> null,
+        StreamReplayer replayer = new StreamReplayer(new WarningService(),new JacksonJsonReader(), executor, () -> null,
                 ReplayListener.NONE, 10);
         return new ReplayCycle(replayer, offsets -> events.add("Kafka commit " + format(offsets)));
     }

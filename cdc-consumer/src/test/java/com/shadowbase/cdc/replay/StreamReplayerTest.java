@@ -43,7 +43,7 @@ class StreamReplayerTest {
     private final FakeExecutor executor = new FakeExecutor();
 
     private StreamReplayer replayer(int maxFkAttempts) {
-        return new StreamReplayer(jsonReader(), executor, () -> null, ReplayListener.NONE, maxFkAttempts);
+        return new StreamReplayer(new WarningService(),jsonReader(), executor, () -> null, ReplayListener.NONE, maxFkAttempts);
     }
 
     private static JsonReader jsonReader() {
@@ -238,7 +238,7 @@ class StreamReplayerTest {
     // ------------------------------------------------------------------ retry delay and attempt limit
 
     private StreamReplayer replayerWithDelay(int maxFkAttempts, long delayMs, long[] now) {
-        return new StreamReplayer(jsonReader(), executor, () -> null, ReplayListener.NONE,
+        return new StreamReplayer(new WarningService(),jsonReader(), executor, () -> null, ReplayListener.NONE,
                 maxFkAttempts, delayMs, () -> now[0]);
     }
 

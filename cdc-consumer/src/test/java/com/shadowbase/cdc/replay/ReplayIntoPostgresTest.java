@@ -51,7 +51,7 @@ class ReplayIntoPostgresTest {
     }
 
     private StreamReplayer replayer(int maxFkAttempts) {
-        return new StreamReplayer(new JacksonJsonReader(), new JdbcPlanExecutor(), this::connect,
+        return new StreamReplayer(new WarningService(),new JacksonJsonReader(), new JdbcPlanExecutor(), this::connect,
                 ReplayListener.NONE, maxFkAttempts);
     }
 

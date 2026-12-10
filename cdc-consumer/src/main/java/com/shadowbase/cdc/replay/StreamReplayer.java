@@ -14,7 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
-
+import com.shadowbase.cdc.replay.WarningService;
 import com.shadowbase.cdc.DebeziumEventAdapter;
 import com.shadowbase.replay.DebeziumSqlMapper;
 import com.shadowbase.replay.DebeziumSqlMapper.SqlPlan;
@@ -80,7 +80,7 @@ public final class StreamReplayer {
             return PartitionKey.of(decoded.record());
         }
     }
-
+    private final WarningService warningservice;
     private final JsonReader json;
     private final PlanExecutor executor;
     private final ConnectionProvider connections;
@@ -96,9 +96,9 @@ public final class StreamReplayer {
     private final Map<PartitionKey, Long> seen = new HashMap<>();
 
     /** Without a delay: a parked event is tried on every call. Meant for tests. */
-    public StreamReplayer(JsonReader json, PlanExecutor executor, ConnectionProvider connections,
+    public StreamReplayer(WarningService warningservice ,JsonReader json, PlanExecutor executor, ConnectionProvider connections,
                           ReplayListener listener, int maxFkAttempts) {
-        this(json, executor, connections, listener, maxFkAttempts, 0, System::currentTimeMillis);
+        this(warningservice,json, executor, connections, listener, maxFkAttempts, 0, System::currentTimeMillis);
     }
 
     /**
@@ -106,7 +106,7 @@ public final class StreamReplayer {
      * @param retryDelayMs  minimum time between two tries of the same parked event
      * @param clock         current time in milliseconds (a parameter, so tests can control time)
      */
-    public StreamReplayer(JsonReader json, PlanExecutor executor, ConnectionProvider connections,
+    public StreamReplayer(WarningService warningservice,JsonReader json, PlanExecutor executor, ConnectionProvider connections,
                           ReplayListener listener, int maxFkAttempts, long retryDelayMs, LongSupplier clock) {
         if (maxFkAttempts < 1) {
             throw new IllegalArgumentException("maxFkAttempts must be at least 1");
@@ -115,6 +115,7 @@ public final class StreamReplayer {
             throw new IllegalArgumentException("retryDelayMs must not be negative");
         }
         this.json = json;
+        this.warningservice=warningservice;
         this.executor = executor;
         this.connections = connections;
         this.listener = listener;

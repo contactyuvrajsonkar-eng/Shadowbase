@@ -59,7 +59,7 @@ public final class ReplayDemo {
             }
         };
 
-        StreamReplayer replayer = new StreamReplayer(new JacksonJsonReader(), new JdbcPlanExecutor(),
+        StreamReplayer replayer = new StreamReplayer(new WarningService(),new JacksonJsonReader(), new JdbcPlanExecutor(),
                 () -> DriverManager.getConnection(url, user, password), printer,
                 10, 1000, System::currentTimeMillis); // 10 tries in total, at least 1 s apart
         KafkaReplayLoop loop = new KafkaReplayLoop(bootstrap, group, TOPICS, replayer, follow ? 0 : 20_000);

@@ -185,14 +185,20 @@ Response: `200 OK`
 ### Warning
 
 `GET /sandboxes/{sandboxId}/warnings`
+
+Response :`200 OK`
+
 ```json
 {
   "sandboxId":"sbx-001",
   "items":[
     {
-      "warningCode":"WARN-001",
-       "message":"Unsupported operation",
-       "occuredAt":"2026-11-13T17:26:00Z"
+      "code": "UNSUPPORTED_OPERATION",
+      "message": "Unsupported CDC operation TRUNCATE",
+      "tableName": "orders",
+      "partition": 0,
+      "offset": 18,
+      "occurredAt": "2026-11-13T17:26:00Z"
       }
       ]
 }
@@ -202,22 +208,25 @@ Response: `200 OK`
 ### Stats
 
 `GET /sandboxes/{sandboxId}/replay/stats`
+
+Response :`200 OK`
+
 ```json
 {
-  "sandboxId":"sbx-001",
-  "mode":"cdc",
-  "replayStatus":"RUNNING",
-  "queriesReplayed":24,
-  "errorCount":2,
-  "queriesFailed":0,
-  "eventsSkipped":0,
-  "eventWaiting":3,
-  "byTable":{},
-  "failuresByReason":{},
-  "lagMs":450,
-  "lastEventAt":"2026-11-13T17:26:00Z",
-  "partition":0,
-  "nextOffset":33
+  "sandboxId": "sbx-001",
+  "mode": "cdc",
+  "replayStatus": "RUNNING",
+  "queriesReplayed": 24,
+  "errorCount": 2,
+  "queriesFailed": 0,
+  "eventsSkipped": 0,
+  "eventWaiting": 3,
+  "byTable": {},
+  "failuresByReason": {},
+  "lagMs": 450,
+  "lastEventAt": "2026-11-13T17:26:00Z",
+  "partition": 0,
+  "nextOffset": 33
 }
 ```
 
