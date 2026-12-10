@@ -180,6 +180,47 @@ Response: `200 OK`
 }
 ```
 
+## Warning and Stats
+
+### Warning
+
+`GET /sandboxes/{sandboxId}/warnings`
+```json
+{
+  "sandboxId":"sbx-001",
+  "items":[
+    {
+      "warningCode":"WARN-001",
+       "message":"Unsupported operation",
+       "occuredAt":"2026-11-13T17:26:00Z"
+      }
+      ]
+}
+```
+
+
+### Stats
+
+`GET /sandboxes/{sandboxId}/replay/stats`
+```json
+{
+  "sandboxId":"sbx-001",
+  "mode":"cdc",
+  "replayStatus":"RUNNING",
+  "queriesReplayed":24,
+  "errorCount":2,
+  "queriesFailed":0,
+  "eventsSkipped":0,
+  "eventWaiting":3,
+  "byTable":{},
+  "failuresByReason":{},
+  "lagMs":450,
+  "lastEventAt":"2026-11-13T17:26:00Z",
+  "partition":0,
+  "nextOffset":33
+}
+```
+
 ## Live Updates
 
 `GET /sandboxes/{sandboxId}/events`

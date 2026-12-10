@@ -51,7 +51,7 @@ class SandboxServiceReplayEngineTest {
         SandboxService service = service("cdc");
         sandbox(SandboxStatus.SEEDED);
         service.controlReplay("sbx-001",new ReplayRequest(ReplayAction.START));
-        assertThat(service.getReplayer()).isEqualTo(cdc); // Check exact getter name in SandboxService
+        assertThat(service.getReplayer()).isSameAs(cdc); // Check exact getter name in SandboxService
         assertEquals(List.of("sbx-001"),cdc.started);
         assertTrue(simulator.started.isEmpty());
     }
