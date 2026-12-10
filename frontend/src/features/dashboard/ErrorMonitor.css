@@ -55,10 +55,10 @@
 
   color: #10204f;
 
-  font-size: 32px;
+  font-size: 38px;
   line-height: 1.1;
 
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: -0.7px;
 }
 
@@ -67,7 +67,7 @@
 
   color: #7180a5;
 
-  font-size: 16px;
+  font-size: 20px;
 }
 
 .error-header-actions {
