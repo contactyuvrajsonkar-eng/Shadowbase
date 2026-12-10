@@ -152,14 +152,10 @@
 
 .error-summary {
   display: grid;
-
   grid-template-columns: repeat(3, minmax(0, 1fr));
-
   gap: 18px;
-
   margin-bottom: 24px;
 }
-
 .summary-card {
   position: relative;
 
@@ -770,4 +766,40 @@
 
 .error-table tbody tr:hover td {
   border-top-color: #dce7ff;
+}
+/* =========================================
+   ERROR SUMMARY RESPONSIVE LAYOUT
+========================================= */
+
+@media (max-width: 1150px) {
+  .error-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .error-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .error-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-card {
+    min-height: 110px;
+  }
+}
+@media (max-width: 900px) {
+  .error-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .error-summary {
+    grid-template-columns: 1fr;
+  }
 }

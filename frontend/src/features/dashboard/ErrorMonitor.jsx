@@ -11,6 +11,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
     setOperationFilter("ALL");
   };
 
+  // Count errors by SQL operation
   const insertErrors = sqlErrors.filter(
     (error) => error.operation?.toUpperCase() === "INSERT"
   ).length;
@@ -19,6 +20,15 @@ function ErrorMonitor({ sqlErrors = [] }) {
     (error) => error.operation?.toUpperCase() === "UPDATE"
   ).length;
 
+  const selectErrors = sqlErrors.filter(
+    (error) => error.operation?.toUpperCase() === "SELECT"
+  ).length;
+
+  const deleteErrors = sqlErrors.filter(
+    (error) => error.operation?.toUpperCase() === "DELETE"
+  ).length;
+
+  // Search and filter SQL errors
   const filteredErrors = sqlErrors.filter((error) => {
     const searchText = [
       error.operation,
@@ -42,11 +52,14 @@ function ErrorMonitor({ sqlErrors = [] }) {
 
   return (
     <div className="error-monitor-page">
+      {/* Header */}
       <header className="error-monitor-header">
         <div className="error-header-left">
           <div>
             <h1>SQL Error Monitor</h1>
-            <p>Monitor and track SQL errors across shadow traffic in real time</p>
+            <p>
+              Monitor and track SQL errors across shadow traffic in real time
+            </p>
           </div>
         </div>
 
@@ -58,6 +71,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
         </div>
       </header>
 
+      {/* Error Summary */}
       <section className="error-summary">
         <div className="summary-card active-card">
           <div className="summary-icon">!</div>
@@ -82,8 +96,25 @@ function ErrorMonitor({ sqlErrors = [] }) {
             <strong>{updateErrors}</strong>
           </div>
         </div>
+
+        <div className="summary-card">
+          <div className="summary-icon">⌕</div>
+          <div className="summary-content">
+            <span>SELECT Errors</span>
+            <strong>{selectErrors}</strong>
+          </div>
+        </div>
+
+        <div className="summary-card">
+          <div className="summary-icon">⌫</div>
+          <div className="summary-content">
+            <span>DELETE Errors</span>
+            <strong>{deleteErrors}</strong>
+          </div>
+        </div>
       </section>
 
+      {/* Recent SQL Errors */}
       <section className="error-main-grid">
         <div className="recent-errors-card">
           <div className="section-header">
@@ -95,6 +126,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
             </div>
           </div>
 
+          {/* Search and Operation Filter */}
           <div className="error-controls">
             <input
               type="text"
@@ -119,6 +151,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
             </select>
           </div>
 
+          {/* Error Table */}
           <div className="error-table-wrapper">
             {sqlErrors.length === 0 ? (
               <div className="empty-errors">
@@ -132,6 +165,7 @@ function ErrorMonitor({ sqlErrors = [] }) {
               <div className="empty-errors">
                 <h3>No matching errors found</h3>
                 <p>Try another search or operation filter.</p>
+
                 <button
                   className="clear-filters-button"
                   onClick={clearFilters}
