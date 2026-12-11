@@ -20,6 +20,8 @@ public record ReplayFailure(CdcRecord record, String table, String operation, Re
         /** A foreign key failed on every try, so the event was skipped. */
         FK_RETRIES_EXHAUSTED,
         /** Something unexpected happened while applying the event. */
-        UNEXPECTED
+        UNEXPECTED,
+        PRECHECK_FAILED,
+        RECOVERED;
     }
 }

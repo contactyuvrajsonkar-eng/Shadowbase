@@ -1,7 +1,9 @@
 package com.shadowbase.cdc.replay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -103,6 +105,15 @@ class ReplayCycleTest {
     	cycle.step(List.of(record(1, 10, "pass")));
     	BatchResult result=cycle.step(List.of(record(1,10,"pass")));
     	assertEquals(Map.of(PartitionKey.of(record(2, 10, "pass")), 2L), result.nextOffsets());
+    }
+    
+    @Test
+    public void testPrecheckFailureAndRecovery() throws Exception {
+    	ReplayCycle replacer=cycle((connection,plan)->1);
+    	CdcRecord record = record(1,10, "PASS");
+    	BatchResult result =replacer.step(List.of(record));
+    	assertTrue(result.applied().isEmpty());
+    	assertEquals(1, result.failures().size()); 
     }
     // ---------------------------------------------------------------- helpers
 

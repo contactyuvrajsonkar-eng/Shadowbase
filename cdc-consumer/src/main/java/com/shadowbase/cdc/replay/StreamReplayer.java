@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
+
+import com.shadowbase.cdc.replay.ReplayFailure.Reason;
 import com.shadowbase.cdc.replay.WarningService;
 import com.shadowbase.cdc.DebeziumEventAdapter;
 import com.shadowbase.replay.DebeziumSqlMapper;
@@ -173,6 +175,12 @@ public final class StreamReplayer {
         // The sort key never goes down inside a partition, so a stable sort cannot reorder a partition
         Map<PartitionKey, Long> highest = new HashMap<>();
         for (Item item : pending) {
+        	if(failed(item))
+        	{
+        		Decoded d=item.decoded;
+        		failures.add(new ReplayFailure(d.record(), d.table,d.op(), Reason.PRECHECK_FAILED, null, null, 0));
+        		continue;
+        	}
             long sortLsn = Math.max(item.decoded.lsn(), highest.getOrDefault(item.partition(), Long.MIN_VALUE));
             highest.put(item.partition(), sortLsn);
             item.sortLsn = sortLsn;
@@ -202,16 +210,27 @@ public final class StreamReplayer {
                 if (apply(connection, item, applied, failures) == Outcome.PARKED) {
                     blocked.add(item.partition());
                     waiting.add(item);
+                    Decoded d=item.decoded;
+                    if(failures.contains(item))
+                    {
+                    failures.add(new ReplayFailure(d.record,d.table,d.op,Reason.RECOVERED,null,null,item.attempts));	
+                    }
                 }
+                
             }
+           
         } finally {
             // Also when the database is unreachable: nothing that is not applied is lost
             List<Item> rest = new ArrayList<>(waiting);
             rest.addAll(ordered.subList(next, ordered.size()));
             pending = rest;
         }
+        
     }
-
+    private boolean failed(Item item)
+    {
+    	return false;
+    }
     private Outcome apply(Connection connection, Item item, List<AppliedEvent> applied,
                           List<ReplayFailure> failures) throws SQLException {
         Decoded d = item.decoded;
