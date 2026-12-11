@@ -803,3 +803,17 @@
     grid-template-columns: 1fr;
   }
 }
+/* SELECT Errors Card */
+
+.select-card {
+  border-left: 4px solid #6941d9;
+}
+
+.select-card::after {
+  background: rgba(105, 65, 217, 0.1);
+}
+
+.select-card .summary-icon {
+  background: #eee9ff;
+  color: #6840d8;
+}
