@@ -123,9 +123,9 @@ Request:
 ```
 Response:
 ```json
-{ "migrationId": "mig-001", "sandboxId": "sbx-001", "status": "APPLIED", "appliedAt": "2026-11-21T10:00:00Z" }
+{ "migrationId": "mig-001", "sandboxId": "sbx-001", "status": "APPLIED", "appliedAt": "2026-11-21T10:00:00Z", "warnings": [] }
 ```
-The whole script runs as one transaction, so if one statement fails, nothing is changed. A failed script returns `422` with the code `MIGRATION_FAILED` (I chose 422 myself, the contract does not give a status).
+The whole script runs as one transaction, so if one statement fails, nothing is changed. A failed script returns 422 with the code MIGRATION_FAILED. The warnings array is advisory: after at least 5 successful simulator statements reference a column, a migration that drops it returns a HEAVILY_QUERIED_COLUMN_DROPPED warning but still lets PostgreSQL apply a valid migration. These counts describe this replay demo, not real application query statistics. If JSqlParser cannot analyze a script, the response includes ANALYSIS_UNAVAILABLE and migration execution can continue.
 
 **Start or stop a replay** - `POST /sandboxes/{sandboxId}/replay` - returns `200 OK`
 
@@ -133,7 +133,7 @@ Request: `{ "action": "START" }` or `{ "action": "STOP" }`
 
 Response: `{ "sandboxId": "sbx-001", "replayStatus": "RUNNING" }` (or `"STOPPED"`)
 
-The replay is a **simulator** for now: every second it runs 3 fixed statements (2 SELECTs and 1 UPDATE) against the sandbox and counts successes and errors, so the metrics and errors endpoints show real values. The real Kafka replay can replace it later. A replay can only start on a seeded sandbox.
+The default replay mode is simulator: every second it runs 3 fixed statements (2 SELECTs and 1 UPDATE) against the sandbox and reports metrics and errors. Set sandbox.replay.mode=cdc (for example, --sandbox.replay.mode=cdc when starting the jar) to use SandboxCdcReplayer, which reads the Debezium customers and orders topics and applies events to the sandbox. A replay can only start on a seeded sandbox. In CDC mode, Kafka offsets are committed only after the database transaction succeeds.
 
 **Live updates** - `GET /sandboxes/{sandboxId}/events` - a stream of Server-Sent Events
 
@@ -188,7 +188,7 @@ This is a learning project, not something to put on a public server.
 - The container ports are open on all network interfaces and protected only by the random password.
 - The registry is in memory, so it only works with one running copy of the app.
 - The migration endpoint runs any SQL it receives. That is only safe because it runs inside the throwaway sandbox container and never touches a production database.
-- The replay is a simulator with fixed statements, not real production traffic.
+- The simulator uses fixed local SQL; CDC mode replays captured Debezium events with best-effort ordering across Kafka topics.
 - One thread sends all live events, so one very slow client could delay the others.
 - A stream has no limit on the number of clients per sandbox.
 
@@ -200,9 +200,11 @@ This is a learning project, not something to put on a public server.
 - My test file was in `src/main/java` and showed 14 errors. The test libraries are only available in `src/test/java`, so I moved it.
 - Many online examples use the old Testcontainers 1.x package names. With Testcontainers 2.x the class is `org.testcontainers.postgresql.PostgreSQLContainer`.
 
-## What is not done yet
+## Current replay modes
 
- migrations, metrics, SQL errors and live updates from the contract are not implemented yet.
+- sandbox.replay.mode=simulator is the default, so existing API demos run without Kafka.
+- sandbox.replay.mode=cdc selects the Kafka-backed replay engine for the two Debezium topics.
+- mvnw.cmd test from the repository root runs the combined module test suite.
 
 ## Seeding in this version
 

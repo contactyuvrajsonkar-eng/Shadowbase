@@ -68,4 +68,17 @@ class SandboxTelemetryTest {
         assertEquals(1, received.size());
         assertEquals("evt-001", received.get(0).eventId());
     }
+
+    @Test
+    void columnUsageCountsAreSandboxLocalAndCaseInsensitiveForUnquotedNames() {
+        SandboxTelemetry telemetry = new SandboxTelemetry();
+        telemetry.recordColumnUsage("orders", "status");
+        telemetry.recordColumnUsage("orders", "status");
+        telemetry.recordColumnUsage("customers", "status");
+
+        assertEquals(2, telemetry.columnUsageCount("ORDERS", "status"));
+        assertEquals(1, telemetry.columnUsageCount("customers", "status"));
+        assertEquals(0, telemetry.columnUsageCount("orders", "email"));
+    }
+
 }

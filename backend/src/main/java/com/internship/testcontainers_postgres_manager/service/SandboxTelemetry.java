@@ -5,7 +5,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
@@ -28,6 +31,10 @@ public class SandboxTelemetry {
     private Instant updatedAt = now();
     private int eventCounter;
     private final Deque<SqlErrorItem> errors = new ArrayDeque<>();
+    private final Map<ColumnKey, Long> successfulColumnUses = new HashMap<>();
+
+    private record ColumnKey(String table, String column) {
+    }
 
     // Clients of the live stream that want to hear about every new error
     private final List<Consumer<SqlErrorItem>> errorListeners = new CopyOnWriteArrayList<>();
@@ -36,6 +43,24 @@ public class SandboxTelemetry {
     public synchronized void recordSuccess(long lagMs) {
         queriesReplayed++;
         touch(lagMs);
+    }
+
+    /** Records a column referenced by a successful simulator SQL statement. */
+    public synchronized void recordColumnUsage(String tableName, String columnName) {
+        if (tableName == null || tableName.isBlank() || columnName == null || columnName.isBlank()) {
+            return;
+        }
+        ColumnKey key = new ColumnKey(normalizeIdentifier(tableName), normalizeIdentifier(columnName));
+        successfulColumnUses.merge(key, 1L, Long::sum);
+    }
+
+    /** Number of successful simulator statements that referenced this table column. */
+    public synchronized long columnUsageCount(String tableName, String columnName) {
+        if (tableName == null || tableName.isBlank() || columnName == null || columnName.isBlank()) {
+            return 0;
+        }
+        return successfulColumnUses.getOrDefault(
+                new ColumnKey(normalizeIdentifier(tableName), normalizeIdentifier(columnName)), 0L);
     }
 
     /** A replayed query that failed. Returns the stored event. */
@@ -100,6 +125,14 @@ public class SandboxTelemetry {
     private void touch(long newLagMs) {
         this.lagMs = newLagMs;
         this.updatedAt = now();
+    }
+
+    private static String normalizeIdentifier(String identifier) {
+        String value = identifier.trim();
+        if (value.length() >= 2 && value.charAt(0) == (char) 34 && value.charAt(value.length() - 1) == (char) 34) {
+            return value.substring(1, value.length() - 1).replace(String.valueOf((char) 34) + (char) 34, String.valueOf((char) 34));
+        }
+        return value.toLowerCase(Locale.ROOT);
     }
 
     // Whole seconds only, like the contract's timestamps

@@ -38,18 +38,21 @@ public class SandboxReplayer implements DisposableBean, ReplayEngine {
     private static final int QUERY_TIMEOUT_SECONDS = 5;
 
     /** One simulated production statement. */
-    private record ReplayStatement(String operation, String tableName, String sql) {
+    private record ReplayStatement(String operation, String tableName, String sql, List<String> referencedColumns) {
     }
 
     // Two reads and one write. After "ALTER TABLE orders DROP COLUMN status" the UPDATE
     // starts failing with SQL state 42703, the example from the API contract.
     private static final List<ReplayStatement> STATEMENTS = List.of(
             new ReplayStatement("SELECT", "customers",
-                    "SELECT id, full_name, email FROM public.customers ORDER BY id"),
+                    "SELECT id, full_name, email FROM public.customers ORDER BY id",
+                    List.of("id", "full_name", "email")),
             new ReplayStatement("SELECT", "orders",
-                    "SELECT id, customer_id, total_amount FROM public.orders ORDER BY id"),
+                    "SELECT id, customer_id, total_amount FROM public.orders ORDER BY id",
+                    List.of("id", "customer_id", "total_amount")),
             new ReplayStatement("UPDATE", "orders",
-                    "UPDATE public.orders SET status = 'PROCESSING' WHERE id = 1"));
+                    "UPDATE public.orders SET status = 'PROCESSING' WHERE id = 1",
+                    List.of("status", "id")));
 
     // Daemon threads: they never keep the application alive on shutdown
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(4, runnable -> {
@@ -148,6 +151,7 @@ public class SandboxReplayer implements DisposableBean, ReplayEngine {
         try (Statement st = conn.createStatement()) {
             st.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             st.execute(replay.sql());
+            replay.referencedColumns().forEach(column -> telemetry.recordColumnUsage(replay.tableName(), column));
             telemetry.recordSuccess(elapsedMs(startedAt));
         } catch (SQLException e) {
             telemetry.recordError(replay.operation(), replay.tableName(), firstLine(e.getMessage()),

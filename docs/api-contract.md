@@ -137,9 +137,23 @@ Response: `200 OK`
   "migrationId": "mig-001",
   "sandboxId": "sbx-001",
   "status": "APPLIED",
-  "appliedAt": "2026-11-13T17:25:00Z"
+  "appliedAt": "2026-11-13T17:25:00Z",
+  "warnings": []
 }
 ```
+
+The warnings array is advisory and never blocks a migration. The sandbox simulator tracks successful statements that reference columns; dropping a column after at least 5 observed references returns a HEAVILY_QUERIED_COLUMN_DROPPED warning with its table, column, observed count, and threshold. This is replay-demo telemetry, not production query-plan or application query statistics. If JSqlParser cannot analyze a script, the migration may still run and the response includes an ANALYSIS_UNAVAILABLE warning.
+
+Example warning:
+
+    {
+      "code": "HEAVILY_QUERIED_COLUMN_DROPPED",
+      "tableName": "orders",
+      "columnName": "status",
+      "observedUses": 12,
+      "threshold": 5,
+      "message": "Column 'status' on table 'orders' was referenced by 12 successful simulator statements; review the impact before removing it."
+    }
 
 ## Get Replay Metrics
 

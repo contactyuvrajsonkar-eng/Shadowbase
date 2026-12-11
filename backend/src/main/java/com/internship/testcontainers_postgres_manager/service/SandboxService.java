@@ -53,6 +53,7 @@ public class SandboxService {
     private final SandboxRegistry registry;
     private final SandboxSeeder seeder;
     private final SandboxMigrator migrator;
+    private final MigrationImpactAnalyzer migrationImpactAnalyzer = new MigrationImpactAnalyzer();
     private final ReplayEngine replayer; // the engine chosen by sandbox.replay.mode
     private final SandboxEventStreamer events;
     private final String postgresImage;
@@ -227,6 +228,10 @@ public class SandboxService {
                         "Sandbox is not ready for a migration");
             }
 
+            // Advisory analysis uses this sandbox's observed simulator SQL history. PostgreSQL
+            // remains authoritative and decides whether the migration itself is valid.
+            var warnings = migrationImpactAnalyzer.analyze(request.script(), record.getTelemetry());
+
             try {
                 migrator.apply(record.getContainer(), request.script());
             } catch (SQLException e) {
@@ -238,7 +243,7 @@ public class SandboxService {
             String migrationId = registry.nextMigrationId();
             Instant appliedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
             log.info("Migration {} applied on sandbox {}", migrationId, sandboxId);
-            return new MigrationResponse(migrationId, sandboxId, "APPLIED", appliedAt);
+            return new MigrationResponse(migrationId, sandboxId, "APPLIED", appliedAt, warnings);
         }
     }
 
