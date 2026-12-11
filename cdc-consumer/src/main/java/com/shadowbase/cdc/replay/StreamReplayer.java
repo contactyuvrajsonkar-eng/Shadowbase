@@ -81,6 +81,7 @@ public final class StreamReplayer {
         }
     }
     private final WarningService warningservice;
+    private final ReplayStats stats;
     private final JsonReader json;
     private final PlanExecutor executor;
     private final ConnectionProvider connections;
@@ -115,6 +116,7 @@ public final class StreamReplayer {
             throw new IllegalArgumentException("retryDelayMs must not be negative");
         }
         this.json = json;
+        this.stats =new ReplayStats();
         this.warningservice=warningservice;
         this.executor = executor;
         this.connections = connections;
@@ -159,9 +161,10 @@ public final class StreamReplayer {
         // 5) Offsets: the first event that still waits, else the offset after the last one seen
         Map<PartitionKey, Long> firstWaiting = pending.stream()
                 .collect(Collectors.toMap(Item::partition, i -> i.decoded.record().offset(), Long::min));
+        firstWaiting.forEach((partition,offset)->stats.setOffset(partition.toString(),offset));
         Map<PartitionKey, Long> nextOffsets = seen.keySet().stream()
                 .collect(Collectors.toMap(p -> p, p -> firstWaiting.getOrDefault(p, seen.get(p))));
-
+        
         return new BatchResult(List.copyOf(applied), List.copyOf(failures), ignored,
                 pending.size(), Map.copyOf(nextOffsets));
     }
@@ -221,12 +224,14 @@ public final class StreamReplayer {
             AppliedEvent event = new AppliedEvent(d.record(), d.table(), d.op(),
                     (System.nanoTime() - startedAt) / 1_000_000, lagMs(d));
             applied.add(event);
+            stats.incrementAppliedCount(event.record().topic());
             listener.applied(event);
             return Outcome.APPLIED;
         } catch (SQLException e) {
             if (isConnectionProblem(e)) {
                 throw e; // not the event's fault: keep it and try again later
             }
+            stats.incrementFailedCount(d.record().topic());
             item.attempts++;
             boolean foreignKey = FK_VIOLATION.equals(e.getSQLState());
             if (foreignKey && item.attempts < maxFkAttempts) {
