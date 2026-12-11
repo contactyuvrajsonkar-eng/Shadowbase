@@ -95,7 +95,15 @@ class ReplayCycleTest {
 
         assertEquals(List.of("Kafka commit orders-0=1"), events);
     }
-
+    
+    @Test
+    void partitionFailureDoesNotAdvanceOffset() throws SQLException{
+    	ReplayCycle cycle=cycle((connection,plan)->1);
+    	cycle.step(List.of(record(0, 10, "fail")));
+    	cycle.step(List.of(record(1, 10, "pass")));
+    	BatchResult result=cycle.step(List.of(record(1,10,"pass")));
+    	assertEquals(Map.of(PartitionKey.of(record(2, 10, "pass")), 2L), result.nextOffsets());
+    }
     // ---------------------------------------------------------------- helpers
 
     private static String format(Map<PartitionKey, Long> offsets) {
