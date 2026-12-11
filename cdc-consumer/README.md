@@ -126,3 +126,7 @@ The parser supports both event structures:
 
 Tests run from the repo root with mvnw.cmd test, which builds replay-mapper first.
 The consumer runs from its own folder with mvnw.cmd compile exec:java.
+
+## Replay into a shadow database (Week 3)
+
+`StreamReplayer` decodes Debezium events with the Java Stream API, orders them (best effort by `source.lsn`, per-partition order always kept), applies each event in its own transaction, and reports every failure. `KafkaReplayLoop` reads the topics with one consumer group and commits the Kafka offsets only after the database commit. A foreign key failure is retried up to 10 times, then the event is skipped and reported. Run `ReplayDemo` against an empty shadow database (never production): see `demo/shadow-schema.sql`.

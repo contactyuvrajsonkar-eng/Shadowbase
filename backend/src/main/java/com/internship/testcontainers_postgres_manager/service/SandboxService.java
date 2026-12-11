@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,9 +33,11 @@ import com.internship.testcontainers_postgres_manager.dto.SqlErrorsResponse;
 import com.internship.testcontainers_postgres_manager.exception.ApiException;
 
 /**
- * Business logic for sandboxes. The controller calls this class;
- * this class talks to Docker (through Testcontainers), the seeder, the migrator,
- * the replayer, the event streamer and the registry.
+ * Business logic for sandboxes. The controller calls this class; this class talks to Docker
+ * (through Testcontainers), the seeder, the migrator, the replay engine, the event streamer and the registry.
+ *
+ * <p>The replay engine is chosen once, when the service is created, from sandbox.replay.mode:
+ * simulator (the default) uses SandboxReplayer, cdc uses SandboxCdcReplayer.
  */
 @Service
 public class SandboxService {
@@ -43,12 +46,14 @@ public class SandboxService {
 
     // PostgreSQL always listens on 5432 INSIDE the container
     private static final int POSTGRES_INTERNAL_PORT = 5432;
+
+    // How long a new PostgreSQL container may take to become ready
     private static final Duration START_TIMEOUT = Duration.ofSeconds(120);
 
     private final SandboxRegistry registry;
     private final SandboxSeeder seeder;
     private final SandboxMigrator migrator;
-    private final SandboxReplayer replayer;
+    private final ReplayEngine replayer; // the engine chosen by sandbox.replay.mode
     private final SandboxEventStreamer events;
     private final String postgresImage;
     private final String databaseName;
@@ -59,8 +64,10 @@ public class SandboxService {
     public SandboxService(SandboxRegistry registry,
                           SandboxSeeder seeder,
                           SandboxMigrator migrator,
-                          SandboxReplayer replayer,
+                          SandboxReplayer simulator,
+                          SandboxCdcReplayer cdcReplayer,
                           SandboxEventStreamer events,
+                          @Value("${sandbox.replay.mode:simulator}") String replayMode,
                           @Value("${sandbox.postgres.image}") String postgresImage,
                           @Value("${sandbox.postgres.database}") String databaseName,
                           @Value("${sandbox.postgres.username}") String username,
@@ -68,25 +75,44 @@ public class SandboxService {
         this.registry = registry;
         this.seeder = seeder;
         this.migrator = migrator;
-        this.replayer = replayer;
+        this.replayer = chooseReplayEngine(replayMode,simulator,()->cdcReplayer);
         this.events = events;
         this.postgresImage = postgresImage;
         this.databaseName = databaseName;
         this.username = username;
         this.maxSandboxes = maxSandboxes;
+        log.info("Replay engine: {}", this.replayer.getClass().getSimpleName());
+    }
+    
+    public ReplayEngine getReplayer()
+    {
+        return this.replayer;
+    }
+
+
+    // The one place that reads sandbox.replay.mode: simulator (the default), cdc, or debezium (the same as cdc).
+    // The names are not case sensitive. A missing or blank mode means the default, the simulator.
+    static ReplayEngine chooseReplayEngine(String mode, ReplayEngine simulator, Supplier<ReplayEngine> cdc) {
+        String name = mode == null ? "" : mode.trim();
+        if (name.isEmpty() || name.equalsIgnoreCase("simulator")) {
+            return simulator;
+        }
+        if (name.equalsIgnoreCase("cdc") || name.equalsIgnoreCase("debezium")) {
+            return cdc.get();
+        }
+        throw new IllegalArgumentException("Unknown replay mode: " + mode);
     }
 
     /** Starts a new PostgreSQL container and remembers it. */
     public synchronized SandboxResponse createSandbox(CreateSandboxRequest request) {
 
         if (registry.count() >= maxSandboxes) {
-            // SANDBOX_LIMIT_REACHED is NOT in the contract yet: proposed code, to confirm
+            // SANDBOX_LIMIT_REACHED is in the API contract (409)
             throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_LIMIT_REACHED",
                     "Maximum of " + maxSandboxes + " sandboxes already running");
         }
 
         // A fresh random password for every container: nothing secret in the code
- 
         PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse(postgresImage))
                 .withDatabaseName(databaseName)
                 .withUsername(username)
@@ -96,9 +122,7 @@ public class SandboxService {
         try {
             // Starts the container, then WAITS until PostgreSQL is ready
             container.start();
-        }   
-        catch (RuntimeException e) 
-        {
+        } catch (RuntimeException e) {
             stopQuietly(container);
             String reason = describeStartFailure(e);
             log.error("Sandbox container failed to start: {}", reason, e);
@@ -167,7 +191,6 @@ public class SandboxService {
             boolean busy = record.getStatus() == SandboxStatus.SEEDING
                     || record.getStatus() == SandboxStatus.REPLAYING;
             if (busy || !record.getContainer().isRunning()) {
-                // 409 is my proposal: the contract names the code but not its HTTP status
                 throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_NOT_READY",
                         "Sandbox is not ready to be seeded");
             }
@@ -200,7 +223,6 @@ public class SandboxService {
                 throw sandboxNotFound(sandboxId);
             }
             if (record.getStatus() == SandboxStatus.SEEDING || !record.getContainer().isRunning()) {
-                // 409 is my proposal: the contract names the code but not its HTTP status
                 throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_NOT_READY",
                         "Sandbox is not ready for a migration");
             }
@@ -209,7 +231,6 @@ public class SandboxService {
                 migrator.apply(record.getContainer(), request.script());
             } catch (SQLException e) {
                 log.warn("Migration failed on sandbox {}: SQLState={}", sandboxId, e.getSQLState());
-                // HTTP 422 is my proposal: the contract names the code but not its status
                 throw new ApiException(HttpStatus.valueOf(422), "MIGRATION_FAILED",
                         "Migration failed: " + firstLine(e.getMessage()), e);
             }
@@ -221,7 +242,7 @@ public class SandboxService {
         }
     }
 
-    /** Starts or stops the replay of one sandbox. */
+    /** Starts or stops the replay of one sandbox with the replay engine chosen by sandbox.replay.mode. */
     public ReplayResponse controlReplay(String sandboxId, ReplayRequest request) {
         SandboxRecord record = getRecord(sandboxId);
 
@@ -250,7 +271,6 @@ public class SandboxService {
         // Replay needs the sample tables, so the sandbox must have been seeded
         boolean seeded = status == SandboxStatus.SEEDED || status == SandboxStatus.STOPPED;
         if (!seeded || !record.getContainer().isRunning()) {
-            // 409 is my proposal: the contract names the code but not its HTTP status
             throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_NOT_READY",
                     "Sandbox must be seeded before a replay can start");
         }
@@ -293,7 +313,6 @@ public class SandboxService {
             }
 
             if (record.getStatus() == SandboxStatus.SEEDING) {
-                // 409 is my proposal: the contract names the code but not its HTTP status
                 throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_NOT_READY",
                         "Sandbox is being seeded and cannot be deleted right now");
             }
@@ -333,6 +352,7 @@ public class SandboxService {
             // The container may never have started; nothing to clean up
         }
     }
+
     // Turns a Testcontainers failure into a short, safe hint (no stack trace, no internals)
     private String describeStartFailure(Throwable error) {
         // The useful text is often in a nested cause, so read the whole chain

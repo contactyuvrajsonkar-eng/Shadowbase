@@ -11,5 +11,6 @@
     <modules>
         <module>replay-mapper</module>
         <module>cdc-consumer</module>
+        <module>backend</module>
     </modules>
 </project>

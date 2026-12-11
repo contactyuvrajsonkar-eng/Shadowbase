@@ -19,7 +19,8 @@ is added behind `sandbox.replay.mode=cdc`. The default stays `simulator`.
 
 - `enable.auto.commit=false`. Offsets are committed by the replay itself.
 - An event is applied in its own database transaction. The Kafka offset is committed only after that
-  transaction has committed.
+  transaction has committed. `ReplayCycle` enforces this order and is covered by tests: nothing is
+  committed to Kafka when applying fails, and a parked event holds the offset back.
 - The committed position of a partition is the offset after the last event that was applied or skipped.
   Events that are waiting for a retry (section 4) are never committed past.
 - If the backend stops between the database commit and the offset commit, the event is delivered again.
@@ -49,8 +50,12 @@ its orders. PostgreSQL reports both as SQL state `23503`.
 
 1. The failed event is **parked** and retried. The partition it belongs to waits behind it, so the order
    of that partition is kept. Other partitions keep running.
-2. A parked event is retried once per poll cycle, up to `sandbox.replay.fk-retry-attempts` times
-   (default 10, one second apart, about 10 seconds).
+2. A parked event is tried again only after `sandbox.replay.fk-retry-delay-ms` (default 1000) have passed
+   since its last try. The delay is measured with a clock, not by counting polls. `poll(1 second)` is only a
+   maximum wait, and under steady Kafka traffic it returns at once, so counting polls would use up the retries
+   too fast. The limit `sandbox.replay.fk-max-attempts` (default 10) is the **total number of tries**, the first
+   try included: 10 means the first try plus 9 retries. With the defaults an event is given up after at least
+   9 seconds. A retry happens at the first poll after its delay, so it can be up to one poll later than due.
 3. If the retry succeeds, the partition continues and the offsets are committed as normal.
 4. If the retries are exhausted, the default is **skip and record**:
    - The event is recorded as a replay error with SQL state `23503`, the table, the event key and its
@@ -79,6 +84,6 @@ block forever.
 | Setting | Default | Meaning |
 |---|---|---|
 | `sandbox.replay.mode` | `simulator` | `simulator` or `cdc` |
-| `sandbox.replay.fk-retry-attempts` | `10` | Retries of a parked event |
-| `sandbox.replay.fk-retry-delay-ms` | `1000` | Pause between retries |
+| `sandbox.replay.fk-max-attempts` | `10` | Total tries of one event (first try plus 9 retries) |
+| `sandbox.replay.fk-retry-delay-ms` | `1000` | Minimum pause between two tries of the same event |
 | `sandbox.replay.on-retry-exhausted` | `skip` | `skip` or `stop` |
