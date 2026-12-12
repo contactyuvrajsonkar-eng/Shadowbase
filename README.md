@@ -86,3 +86,10 @@ cd replay-mapper
 mvn clean test-compile
 java -cp "target\test-classes;target\classes" com.shadowbase.replay.MapperDemo
 ```
+
+## API Endpoints
+*-* GET /sandboxes/{id}/warnings: Returns parsing warnings.
+
+*-* GET /sandboxes/{id}/replay/stats: Returns replay statistics.
+
+
