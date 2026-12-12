@@ -115,6 +115,8 @@ class ReplayCycleTest {
     	assertTrue(result.applied().isEmpty());
     	assertEquals(1, result.failures().size()); 
     }
+    
+    
     // ---------------------------------------------------------------- helpers
 
     private static String format(Map<PartitionKey, Long> offsets) {
