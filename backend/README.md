@@ -1,216 +1,224 @@
-# testcontainers-postgres-manager
+# ShadowBase Backend (`testcontainers-postgres-manager`)
 
-This is my Week 1 internship project for ShadowBase (Container Engine). It is a Spring Boot application that can start, fill with data, and delete a PostgreSQL database running inside Docker. All of this is done through REST API calls, and the Docker part is handled with the Testcontainers Java API.
+Spring Boot REST + Server-Sent Events (SSE) service that provisions, seeds, migrates, monitors, and tears down ephemeral Dockerized PostgreSQL sandboxes using Testcontainers. It supports both a built-in SQL **simulator** (`sandbox.replay.mode=simulator`) and real Debezium/Kafka **CDC replay** (`sandbox.replay.mode=cdc`) powered by the `replay-mapper` and `cdc-consumer` modules.
 
-I followed the API contract that my team leader wrote (`docs/api-contract.md`), so the URLs and JSON field names match it.
+All endpoints and JSON payloads align with [`docs/api-contract.md`](../docs/api-contract.md).
 
-## What the project does
+---
 
-1. I send a request to create a "sandbox". The app starts a PostgreSQL container in Docker and waits until the database is ready.
-2. I send a seed request. The app connects to that database and creates two tables (`customers` and `orders`) with some sample rows.
-3. I can check the status of the sandbox at any time.
-4. I send a delete request. The app stops and removes the container.
+## Tech Stack
 
-## How it is organised
+- **Java**: 21
+- **Spring Boot**: 4.1.2 (`spring-boot-starter-webmvc`, `spring-boot-starter-jdbc`, `spring-boot-starter-validation`)
+- **Database & Containers**: PostgreSQL JDBC driver, Testcontainers (`testcontainers-postgresql`, `postgres:17-alpine`)
+- **SQL Impact Analysis**: JSqlParser 5.4 (`com.github.jsqlparser:jsqlparser`)
+- **CDC & Mapping Modules**: `com.shadowbase:cdc-consumer:1.0-SNAPSHOT`, `com.shadowbase:replay-mapper:1.0-SNAPSHOT`
+- **Build Tool**: Maven Wrapper (`./mvnw` / `mvnw.cmd`)
 
-```
-Postman
-   |
-Controller   (receives the request and sends back the response)
-   |
-Service      (the actual logic)
-   |-- Registry  (remembers which container belongs to which sandbox id)
-   |-- Seeder    (connects with JDBC and inserts the sample data)
-   |
-Testcontainers -> Docker -> PostgreSQL container
-```
+---
 
-Packages:
+## Architecture & Packages
 
-- `controller`: the REST endpoints. It only receives requests and calls the service.
-- `service`: the main logic, the registry and the seeder.
-- `dto`: simple classes for the JSON requests and responses, as written in the contract.
-- `exception`: `ApiException` and `GlobalExceptionHandler`, which turns every error into the JSON format from the contract.
-- `config`: empty for now.
-
-## Tools and versions
-
-- Java 21
-- Spring Boot 4.1.2
-- Testcontainers 2.0.5 (the version is chosen by Spring Boot, I did not write it in the pom)
-- PostgreSQL image: `postgres:17-alpine`
-- Maven
-- Docker Desktop on Windows
-- Eclipse IDE and Postman
-
-## How to run it
-
-You need JDK 21 and Docker Desktop. Docker must be running, which means it shows "Engine running".
-
-1. Clone the repo and go to the project folder.
-2. Start Docker Desktop.
-3. Run `mvnw spring-boot:run`, or run `TestcontainersPostgresManagerApplication` from Eclipse.
-4. The API is now at `http://localhost:8080/api/v1`.
-
-The first time takes longer because Docker downloads the PostgreSQL image.
-
-To run the tests: `mvnw test`
-
-## Settings
-
-These are in `application.properties`:
-
-- `sandbox.postgres.image`: which PostgreSQL image to use
-- `sandbox.postgres.database`: the database name
-- `sandbox.postgres.username`: the database user
-- `sandbox.max-sandboxes`: how many sandboxes can exist at once (I set it to 3)
-
-I did not put the password in this file. A new random password is made for every container, so there is no password in the code or in Git.
-
-## API
-
-Base URL: `http://localhost:8080/api/v1`
-
-**Create a sandbox** - `POST /sandboxes` - returns `201 Created`
-
-Request:
-```json
-{ "name": "orders-risk-check", "sourceDatabase": "shadowbase_prod" }
-```
-Response:
-```json
-{ "sandboxId": "sbx-001", "name": "orders-risk-check", "status": "CREATED", "createdAt": "2026-11-20T08:21:18Z" }
-```
-In Docker, a new postgres container starts on a random port.
-
-**Get a sandbox** - `GET /sandboxes/{sandboxId}` - returns `200 OK`
-
-Response:
-```json
-{ "sandboxId": "sbx-001", "name": "orders-risk-check", "status": "SEEDED", "createdAt": "2026-11-20T08:21:18Z" }
+```text
+Frontend / Postman / curl  (http://localhost:8080/api/v1)
+        │
+        ▼
+SandboxController          (REST + SSE endpoints, Jakarta @Valid validation)
+        │
+        ├──► GlobalExceptionHandler   (Maps ApiException, validation, enum & web errors to ApiErrorResponse)
+        │
+        ▼
+SandboxService             (Capacity reservation, per-sandbox lifecycle & locking)
+        ├──► SandboxRegistry          (In-memory sandbox & ID counters: sbx-001, mig-001, ...)
+        ├──► SandboxSeeder            (Creates public.customers & public.orders + sample rows)
+        ├──► MigrationImpactAnalyzer  (JSqlParser AST check for heavily queried dropped columns)
+        ├──► SandboxMigrator          (Transactional DDL/SQL execution with 30s query timeout)
+        ├──► ReplayEngine
+        │      ├── SandboxReplayer    (simulator mode: scheduled 3-query loop per sandbox)
+        │      └── SandboxCdcReplayer (cdc mode: KafkaReplayLoop + StreamReplayer + group cleanup)
+        ├──► SandboxTelemetry         (Metrics, column usage, bounded errors & parser warnings, stats)
+        └──► SandboxEventStreamer     (SSE broadcaster: metrics, sql-error, parser-warning)
 ```
 
-**Seed a sandbox** - `POST /sandboxes/{sandboxId}/seed` - returns `200 OK`
+Packages under `src/main/java/com/internship/testcontainers_postgres_manager`:
 
-Request:
-```json
-{ "mode": "snapshot" }
+- `config`: `DockerStartupCheck` — logs whether Docker is reachable by Testcontainers on `ApplicationReadyEvent`.
+- `controller`: `SandboxController` — exposes `/api/v1/sandboxes/**`.
+- `dto`: Request/response records and enums (`CreateSandboxRequest`, `SandboxResponse`, `SandboxStatus`, `SeedRequest`, `SeedResponse`, `MigrationRequest`, `MigrationResponse`, `MigrationWarning`, `ReplayRequest`, `ReplayAction`, `ReplayResponse`, `ReplayStatus`, `MetricsResponse`, `MetricsEvent`, `SqlErrorsResponse`, `SqlErrorItem`, `ParserWarningsResponse`, `ParserWarningItem`, `ReplayStatsResponse`, `ApiErrorResponse`).
+- `exception`: `ApiException` and `GlobalExceptionHandler`.
+- `service`: `SandboxService`, `SandboxRegistry`, `SandboxRecord`, `SandboxSeeder`, `SandboxMigrator`, `MigrationImpactAnalyzer`, `ReplayEngine`, `SandboxReplayer`, `SandboxCdcReplayer`, `SandboxTelemetry`, `TelemetryReplayListener`, and `SandboxEventStreamer`.
+
+---
+
+## Prerequisites & Running Locally
+
+### Prerequisites
+- **JDK 21**
+- **Docker Desktop** running (`Engine running`)
+- **Kafka + Debezium Connect** (only required when running with `sandbox.replay.mode=cdc`; see root [`README.md`](../README.md) and [`docker-compose.yml`](../docker-compose.yml))
+
+### Run from Repository Root
+
+Start in default **simulator** mode (no Kafka required):
+
+```powershell
+.\mvnw.cmd -pl backend -am spring-boot:run
 ```
-Response:
-```json
-{ "sandboxId": "sbx-001", "status": "SEEDED", "rowCounts": { "customers": 2, "orders": 2 } }
+
+Or build the executable JAR and run in **CDC** mode:
+
+```powershell
+.\mvnw.cmd -pl backend -am -DskipTests package
+java -jar backend\target\testcontainers-postgres-manager-0.0.1-SNAPSHOT.jar --sandbox.replay.mode=cdc
 ```
-If I seed again, the numbers stay the same because the tables are cleared first.
 
-**Delete a sandbox** - `DELETE /sandboxes/{sandboxId}` - returns `204 No Content` with an empty body. The container is stopped and removed.
+The API listens on `http://localhost:8080/api/v1` by default (override with `--server.port=18081` if needed).
 
-**Error response** (same format for every error):
+### Frontend Local Integration
+
+If running the Vite frontend locally (`http://localhost:5173`), copy [`../frontend.env`](../frontend.env) to `frontend/.env` (`VITE_SANDBOX_ID=sbx-001`). Vite proxies `/api` requests to `http://localhost:8080`.
+
+---
+
+## Configuration (`application.properties`)
+
+| Property | Default | Description |
+|---|---|---|
+| `spring.autoconfigure.exclude` | `DataSourceAutoConfiguration` | Prevents Spring Boot from connecting to a database at startup; each sandbox manages its own dynamic JDBC URL. |
+| `sandbox.postgres.image` | `postgres:17-alpine` | Docker image used for ephemeral sandbox containers. |
+| `sandbox.postgres.database` | `sandbox_db` | Database name created inside each sandbox container. |
+| `sandbox.postgres.username` | `sandbox_user` | PostgreSQL user created inside each container (a fresh random UUID password is generated per container). |
+| `sandbox.max-sandboxes` | `3` | Maximum concurrent sandboxes allowed (`409 SANDBOX_LIMIT_REACHED` when exceeded). |
+| `sandbox.replay.mode` | `simulator` | Replay engine selector: `simulator` or `cdc` (`debezium` alias also accepted). |
+| `sandbox.replay.interval-ms` | `1000` | Pause between rounds in simulator mode (ms). |
+| `sandbox.events.interval-ms` | `1000` | Interval between SSE `metrics` pushes (ms). |
+| `sandbox.replay.kafka.bootstrap-servers` | `localhost:9092` | Kafka bootstrap servers used when `sandbox.replay.mode=cdc`. |
+| `sandbox.replay.fk-max-attempts` | `10` | Total attempts (initial + retries) for `23503` FK violations before skipping and recording an error. |
+| `sandbox.replay.fk-retry-delay-ms` | `1000` | Minimum clock delay between retries of a parked FK event (ms). |
+
+---
+
+## REST & SSE API Reference
+
+Base URL: `http://localhost:8080/api/v1`  
+All timestamps are UTC ISO-8601 truncated to seconds (`2026-11-13T17:20:00Z`).
+
+| Method & Path | Description | Success Status |
+|---|---|---|
+| `POST /sandboxes` | Starts a new PostgreSQL container (`CREATED`) | `201 Created` |
+| `GET /sandboxes/{sandboxId}` | Fetches current sandbox metadata and status | `200 OK` |
+| `POST /sandboxes/{sandboxId}/seed` | Creates `public.customers` & `public.orders` and inserts sample rows (`SEEDED`) | `200 OK` |
+| `POST /sandboxes/{sandboxId}/migrations` | Runs SQL script in a single transaction + JSqlParser impact warnings | `200 OK` |
+| `POST /sandboxes/{sandboxId}/replay` | Starts (`START`) or stops (`STOP`) replay (`RUNNING` / `STOPPED`) | `200 OK` |
+| `GET /sandboxes/{sandboxId}/metrics` | Returns `queriesReplayed`, `errorCount`, `errorRatePercent`, `lagMs`, `updatedAt` | `200 OK` |
+| `GET /sandboxes/{sandboxId}/errors?limit=50` | Returns newest SQL errors (`limit`: `1..500`, max 500 stored) | `200 OK` |
+| `GET /sandboxes/{sandboxId}/warnings?limit=50` | Returns newest CDC parser warnings (`limit`: `1..500`, max 500 stored) | `200 OK` |
+| `GET /sandboxes/{sandboxId}/stats` | Returns aggregate replay statistics (`totalProcessed`, `appliedCount`, `failedCount`, `warnedCount`, `ignoredCount`, `waitingCount`, `startedAt`, `updatedAt`) | `200 OK` |
+| `GET /sandboxes/{sandboxId}/events` | Opens SSE stream (`metrics`, `sql-error`, `parser-warning`) | `200 OK` (`text/event-stream`) |
+| `DELETE /sandboxes/{sandboxId}` | Stops replay & container, closes SSE streams, and best-effort deletes CDC consumer group | `204 No Content` |
+
+### Quick Demo Flow (PowerShell)
+
+```powershell
+# 1. Create sandbox (returns sbx-001)
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/sandboxes" `
+  -ContentType "application/json" `
+  -Body '{"name":"orders-risk-check","sourceDatabase":"shadowbase_prod"}'
+
+# 2. Seed sample schema and rows
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/seed" `
+  -ContentType "application/json" -Body '{"mode":"snapshot"}'
+
+# 3. Start replay
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/replay" `
+  -ContentType "application/json" -Body '{"action":"START"}'
+
+# 4. Apply a migration
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/migrations" `
+  -ContentType "application/json" `
+  -Body '{"script":"ALTER TABLE public.orders DROP COLUMN status;"}'
+
+# 5. Inspect metrics, errors, parser warnings, and replay stats
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/metrics"
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/errors?limit=50"
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/warnings?limit=50"
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/sandboxes/sbx-001/stats"
+```
+
+### Standard Error Format & Codes
+
+All errors return `application/json` using `ApiErrorResponse`:
+
 ```json
 {
-  "timestamp": "2026-11-20T08:45:02Z",
+  "timestamp": "2026-11-13T17:26:00Z",
   "status": 404,
   "code": "SANDBOX_NOT_FOUND",
   "message": "Sandbox not found",
-  "path": "/api/v1/sandboxes/sbx-999/seed"
+  "path": "/api/v1/sandboxes/sbx-999"
 }
 ```
 
-**Apply a migration** - `POST /sandboxes/{sandboxId}/migrations` - returns `200 OK`
+| Code | HTTP Status | When Returned |
+|---|---|---|
+| `VALIDATION_ERROR` | `400` | Invalid/missing JSON body, invalid enum value (e.g. `action`), invalid query param type, or `limit` outside `1..500`. |
+| `SANDBOX_NOT_FOUND` | `404` | Unknown `sandboxId`. |
+| `SANDBOX_NOT_READY` | `409` | Sandbox is `CREATED` (not seeded before replay), `SEEDING`, `REPLAYING` (on seed), `FAILED`, or container stopped. |
+| `SANDBOX_LIMIT_REACHED` | `409` | Concurrent + active sandboxes reached `sandbox.max-sandboxes`. |
+| `MIGRATION_FAILED` | `422` | PostgreSQL rejected the migration SQL; entire transaction is rolled back. |
+| `REPLAY_UNAVAILABLE` | `503` | CDC replay started without valid Kafka bootstrap configuration. |
+| `INTERNAL_ERROR` | `500` | Docker/container startup or stop failure, seeding failure, or unexpected server error. |
 
-Request:
-```json
-{ "script": "ALTER TABLE public.orders DROP COLUMN status;" }
-```
-Response:
-```json
-{ "migrationId": "mig-001", "sandboxId": "sbx-001", "status": "APPLIED", "appliedAt": "2026-11-21T10:00:00Z", "warnings": [] }
-```
-The whole script runs as one transaction, so if one statement fails, nothing is changed. A failed script returns 422 with the code MIGRATION_FAILED. The warnings array is advisory: after at least 5 successful simulator statements reference a column, a migration that drops it returns a HEAVILY_QUERIED_COLUMN_DROPPED warning but still lets PostgreSQL apply a valid migration. These counts describe this replay demo, not real application query statistics. If JSqlParser cannot analyze a script, the response includes ANALYSIS_UNAVAILABLE and migration execution can continue.
+### Parser Warning Codes (`/warnings`)
 
-**Start or stop a replay** - `POST /sandboxes/{sandboxId}/replay` - returns `200 OK`
+Emitted when `StreamReplayer` encounters unreadable or unmapped CDC events before SQL execution:
 
-Request: `{ "action": "START" }` or `{ "action": "STOP" }`
+- `UNSUPPORTED_OPERATION`
+- `UNSUPPORTED_TABLE`
+- `UNREADABLE_EVENT`
+- `KEY_ID_MISMATCH`
+- `INVALID_EVENT_DATA`
 
-Response: `{ "sandboxId": "sbx-001", "replayStatus": "RUNNING" }` (or `"STOPPED"`)
+---
 
-The default replay mode is simulator: every second it runs 3 fixed statements (2 SELECTs and 1 UPDATE) against the sandbox and reports metrics and errors. Set sandbox.replay.mode=cdc (for example, --sandbox.replay.mode=cdc when starting the jar) to use SandboxCdcReplayer, which reads the Debezium customers and orders topics and applies events to the sandbox. A replay can only start on a seeded sandbox. In CDC mode, Kafka offsets are committed only after the database transaction succeeds.
+## Concurrency, Lifecycle & Cleanup Notes
 
-**Live updates** - `GET /sandboxes/{sandboxId}/events` - a stream of Server-Sent Events
+- **Container startup concurrency**: `SandboxService.createSandbox` reserves capacity atomically under `capacityLock` (`registry.count() + inFlightCreations`) without holding a global lock across `container.start()`.
+- **Per-sandbox operations**: `seedSandbox`, `applyMigration`, `controlReplay`, `openEventStream`, and `deleteSandbox` coordinate on the `SandboxRecord` monitor, while `SandboxSeeder.seed` runs JDBC work outside the lock and transitions status atomically to `SEEDED` or `FAILED` (including on runtime failures).
+- **Replay status transitions**: `SandboxRecord` uses `AtomicReference<SandboxStatus>` (`compareAndSetStatus`) so background replay failures atomically transition `REPLAYING` → `FAILED` without racing with `stopReplay` or `deleteSandbox`.
+- **Resource cleanup**:
+  - `DELETE /sandboxes/{sandboxId}` stops any active replay, stops and removes the Testcontainers PostgreSQL container, closes active SSE emitters, and performs best-effort Kafka consumer group deletion in `SandboxCdcReplayer`.
+  - On unexpected JVM exit, Testcontainers' Ryuk sidecar removes orphaned containers.
+  - `SandboxTelemetry` caps stored SQL errors and parser warnings at 500 entries each.
 
-Open it with `curl -N http://localhost:8080/api/v1/sandboxes/sbx-001/events`. The server keeps the connection open and sends:
+---
 
-```text
-event:metrics
-data:{"sandboxId":"sbx-001","queriesReplayed":24,"errorCount":2,"errorRatePercent":8.33,"lagMs":140}
+## Testing
 
-event:sql-error
-data:{"eventId":"evt-001","operation":"UPDATE","tableName":"orders","message":"column \"status\" of relation \"orders\" does not exist","sqlState":"42703","occurredAt":"2026-11-21T10:00:05Z"}
-```
+From the repository root (with Docker Desktop running for Testcontainers integration tests):
 
-A `metrics` event arrives every second, and a `sql-error` event arrives the moment a replayed statement fails. A stream closes after 30 minutes, when the client leaves, or when the sandbox is deleted.
+```powershell
+# Run full multi-module test suite (replay-mapper + cdc-consumer + backend)
+.\mvnw.cmd test
 
-Error codes I used:
+# Run only backend tests
+.\mvnw.cmd -pl backend test
 
-- `VALIDATION_ERROR` (400): the request body is wrong or missing
-- `SANDBOX_NOT_FOUND` (404): the sandbox id does not exist
-- `SANDBOX_NOT_READY` (409): the sandbox is busy or its container is not running (I chose 409 myself, the contract does not say)
-- `SANDBOX_LIMIT_REACHED` (409): too many sandboxes (this code is my own idea and is not in the contract)
-- `INTERNAL_ERROR` (500): Docker or database problem
-
-## How I checked the database
-
-After seeding, I looked inside the real container:
-
-```
-docker ps
-docker exec -it <container id> psql -U sandbox_user -d sandbox_db -c "SELECT * FROM public.orders;"
+# Run unit & MockMvc tests without Docker
+.\mvnw.cmd -pl backend "-Dtest=!*IntegrationTest" test
 ```
 
-## Tests
+Backend test suites cover:
+- **Controller / API (`MockMvc`)**: `SandboxControllerTest` (all REST/SSE endpoints, validation, enum errors, `404`/`409`/`422`/`500` error shapes)
+- **Service & Lifecycle**: `SandboxServiceLifecycleTest`, `SandboxServiceReplayEngineTest`, `SandboxServiceReplayModeTest`, `SandboxReplayerModeTest`, `SandboxRecordTest`
+- **Telemetry & Analysis**: `SandboxTelemetryTest`, `TelemetryReplayListenerTest`, `MigrationImpactAnalyzerTest`
+- **Testcontainers Integration**: `SandboxSeederIntegrationTest`, `SandboxMigratorIntegrationTest`, `SandboxReplayerIntegrationTest`
+- **Spring Boot Context**: `TestcontainersPostgresManagerApplicationTests`
 
-`SandboxSeederIntegrationTest` starts a real PostgreSQL container with Testcontainers and checks that:
+---
 
-- seeding creates the tables and inserts 2 customers and 2 orders
-- seeding twice does not duplicate the rows
+## Known Limitations
 
-In the test, Testcontainers starts and removes the container by itself. In the application, my own code does it when a request comes in. That is the main difference.
-
-## What happens if the app stops suddenly
-
-The registry only lives in memory, so it is lost. But Testcontainers also starts a small container called Ryuk. When the app disappears, Ryuk removes the leftover containers. I saw this myself: after I stopped the app, `docker ps` was empty.
-
-## Limitations
-
-This is a learning project, not something to put on a public server.
-
-- There is no login, so anyone who can reach the API can start containers.
-- A program that controls Docker has a lot of power over the computer it runs on, so this is risky if misused.
-- The container ports are open on all network interfaces and protected only by the random password.
-- The registry is in memory, so it only works with one running copy of the app.
-- The migration endpoint runs any SQL it receives. That is only safe because it runs inside the throwaway sandbox container and never touches a production database.
-- The simulator uses fixed local SQL; CDC mode replays captured Debezium events with best-effort ordering across Kafka topics.
-- One thread sends all live events, so one very slow client could delay the others.
-- A stream has no limit on the number of clients per sandbox.
-
-## Problems I faced
-
-- Docker said "daemon not running" at first. I had to wait for Docker Desktop to show "Engine running".
-- Eclipse wanted compiler level 25 but I have JDK 21, so I set it to 21 in the settings.
-- The app did not start because Spring tried to connect to a database automatically. I turned that off in `application.properties` because my code creates the database later.
-- My test file was in `src/main/java` and showed 14 errors. The test libraries are only available in `src/test/java`, so I moved it.
-- Many online examples use the old Testcontainers 1.x package names. With Testcontainers 2.x the class is `org.testcontainers.postgresql.PostgreSQLContainer`.
-
-## Current replay modes
-
-- sandbox.replay.mode=simulator is the default, so existing API demos run without Kafka.
-- sandbox.replay.mode=cdc selects the Kafka-backed replay engine for the two Debezium topics.
-- mvnw.cmd test from the repository root runs the combined module test suite.
-
-## Seeding in this version
-
-`sourceDatabase` is accepted but not used yet. This version seeds a fixed sample dataset (2 customers and 2 orders). Cloning a snapshot of the production database is planned as a later feature.
-
-## Things to confirm with my team leader
-
-- The contract example shows 3 orders, but the schema file in the repo inserts 2.
-- The HTTP status for `SANDBOX_NOT_READY`, and whether `SANDBOX_LIMIT_REACHED` is okay.
+- In-memory `SandboxRegistry`: sandbox IDs restart at `sbx-001` after each backend restart (each `SandboxRecord` appends a random 8-char suffix to `replayGroupId` so new sandboxes never reuse old Kafka consumer offsets).
+- Single-instance design with no authentication/authorization; intended strictly for local/sandbox development and migration testing.
+- `SandboxSeeder` seeds a fixed snapshot dataset (`2` customers, `2` orders); `sourceDatabase` is validated as non-blank for contract compatibility.
