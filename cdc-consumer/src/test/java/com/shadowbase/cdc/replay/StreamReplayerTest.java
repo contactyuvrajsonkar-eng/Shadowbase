@@ -305,6 +305,46 @@ class StreamReplayerTest {
         assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
     }
 
+    @Test
+    void databaseDown_reportsBatchCompletedProgress_withIgnoredAndWaitingCounts() throws SQLException {
+        boolean[] down = {true};
+        executor.script = label -> {
+            if (down[0]) {
+                throw new SQLException("connection lost", "08006");
+            }
+            return 1;
+        };
+        List<BatchResult> completed = new ArrayList<>();
+        ReplayListener listener = new ReplayListener() {
+            @Override
+            public void batchCompleted(BatchResult result) {
+                completed.add(result);
+            }
+        };
+        StreamReplayer replayer = new StreamReplayer(jsonReader(), executor, () -> null, listener, 3);
+
+        assertThrows(SQLException.class, () -> replayer.process(List.of(
+                new CdcRecord(ORDERS, 0, 0, "{\"id\":10}", null),
+                record(ORDERS, 1, 10, "c", 100, order(10, 3)))));
+
+        assertEquals(1, completed.size());
+        assertEquals(1, completed.get(0).ignored());
+        assertEquals(1, completed.get(0).waiting());
+        assertEquals(1L, replayer.stats().ignoredCount());
+        assertEquals(1, replayer.stats().waitingCount());
+
+        down[0] = false;
+        replayer.process(List.of());
+
+        assertEquals(2, completed.size());
+        assertEquals(0, completed.get(1).ignored());
+        assertEquals(0, completed.get(1).waiting());
+        assertEquals(1, completed.get(1).applied().size());
+        assertEquals(1L, replayer.stats().ignoredCount());
+        assertEquals(1L, replayer.stats().appliedCount());
+        assertEquals(0, replayer.stats().waitingCount());
+    }
+
     // ------------------------------------------------------------------ retry delay and attempt limit
 
     private StreamReplayer replayerWithDelay(int maxFkAttempts, long delayMs, long[] now) {

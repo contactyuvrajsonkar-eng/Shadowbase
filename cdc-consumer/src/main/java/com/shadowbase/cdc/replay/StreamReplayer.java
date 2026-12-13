@@ -173,24 +173,34 @@ public final class StreamReplayer {
 
         // 4) Apply what can be applied
         List<AppliedEvent> applied = new ArrayList<>();
+        boolean completed = false;
         try {
             if (!pending.isEmpty()) {
                 applyPending(applied, failures);
             }
+            completed = true;
         } finally {
             stats.setWaiting(pending.size());
+
+            // 5) Offsets: the first event that still waits, else the offset after the last one seen
+            Map<PartitionKey, Long> firstWaiting = pending.stream()
+                    .collect(Collectors.toMap(Item::partition, i -> i.decoded.record().offset(), Long::min));
+            Map<PartitionKey, Long> nextOffsets = seen.keySet().stream()
+                    .collect(Collectors.toMap(p -> p, p -> firstWaiting.getOrDefault(p, seen.get(p))));
+
+            BatchResult result = new BatchResult(List.copyOf(applied), List.copyOf(failures),
+                    List.copyOf(warnings), ignored, pending.size(), Map.copyOf(nextOffsets));
+            if (completed) {
+                listener.batchCompleted(result);
+                return result;
+            }
+            try {
+                listener.batchCompleted(result);
+            } catch (RuntimeException ignoredListenerError) {
+                // Never mask the SQLException that is already unwinding
+            }
         }
-
-        // 5) Offsets: the first event that still waits, else the offset after the last one seen
-        Map<PartitionKey, Long> firstWaiting = pending.stream()
-                .collect(Collectors.toMap(Item::partition, i -> i.decoded.record().offset(), Long::min));
-        Map<PartitionKey, Long> nextOffsets = seen.keySet().stream()
-                .collect(Collectors.toMap(p -> p, p -> firstWaiting.getOrDefault(p, seen.get(p))));
-
-        BatchResult result = new BatchResult(List.copyOf(applied), List.copyOf(failures),
-                List.copyOf(warnings), ignored, pending.size(), Map.copyOf(nextOffsets));
-        listener.batchCompleted(result);
-        return result;
+        throw new AssertionError("Unreachable");
     }
 
     private void applyPending(List<AppliedEvent> applied, List<ReplayFailure> failures) throws SQLException {

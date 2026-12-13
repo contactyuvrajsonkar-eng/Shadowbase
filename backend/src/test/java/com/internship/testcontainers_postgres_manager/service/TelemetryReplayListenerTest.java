@@ -1,7 +1,9 @@
 package com.internship.testcontainers_postgres_manager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 
@@ -12,8 +14,10 @@ import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 import com.shadowbase.cdc.replay.AppliedEvent;
 import com.shadowbase.cdc.replay.BatchResult;
 import com.shadowbase.cdc.replay.CdcRecord;
+import com.shadowbase.cdc.replay.JacksonJsonReader;
 import com.shadowbase.cdc.replay.ParserWarning;
 import com.shadowbase.cdc.replay.ReplayFailure;
+import com.shadowbase.cdc.replay.StreamReplayer;
 
 /** Plain unit test: no Docker and no Kafka. */
 class TelemetryReplayListenerTest {
@@ -74,5 +78,42 @@ class TelemetryReplayListenerTest {
         assertEquals(1L, stats.warnedCount());
         assertEquals(2L, stats.ignoredCount());
         assertEquals(1, stats.waitingCount());
+    }
+
+    @Test
+    void streamReplayerDatabaseFailure_stillUpdatesTelemetryIgnoredAndWaitingCounts() throws SQLException {
+        SandboxTelemetry telemetry = new SandboxTelemetry();
+        TelemetryReplayListener listener = new TelemetryReplayListener(telemetry);
+        boolean[] down = {true};
+        StreamReplayer replayer = new StreamReplayer(
+                new JacksonJsonReader(),
+                (connection, plan) -> {
+                    if (down[0]) {
+                        throw new SQLException("connection lost", "08006");
+                    }
+                    return 1;
+                },
+                () -> null,
+                listener,
+                3);
+
+        CdcRecord tombstone = new CdcRecord("shadowbase.public.orders", 0, 0L, "{\"id\":10}", null);
+        CdcRecord insert = new CdcRecord("shadowbase.public.orders", 0, 1L, "{\"id\":10}",
+                "{\"before\":null,\"after\":{\"id\":10,\"customer_id\":3,\"status\":\"NEW\",\"total_amount\":\"BNI=\",\"created_at\":\"2026-11-26T10:00:00.123456Z\"},\"source\":{\"db\":\"shadowbase_prod\",\"schema\":\"public\",\"table\":\"orders\",\"lsn\":100,\"ts_ms\":1764151200000},\"op\":\"c\"}");
+
+        assertThrows(SQLException.class, () -> replayer.process(List.of(tombstone, insert)));
+
+        ReplayStatsResponse duringOutage = telemetry.toStats("sbx-001", SandboxStatus.REPLAYING);
+        assertEquals(1L, duringOutage.ignoredCount());
+        assertEquals(1, duringOutage.waitingCount());
+        assertEquals(0L, duringOutage.appliedCount());
+
+        down[0] = false;
+        replayer.process(List.of());
+
+        ReplayStatsResponse recovered = telemetry.toStats("sbx-001", SandboxStatus.REPLAYING);
+        assertEquals(1L, recovered.ignoredCount());
+        assertEquals(0, recovered.waitingCount());
+        assertEquals(1L, recovered.appliedCount());
     }
 }

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -18,11 +19,13 @@ import org.springframework.http.HttpStatus;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import com.internship.testcontainers_postgres_manager.dto.CreateSandboxRequest;
 import com.internship.testcontainers_postgres_manager.dto.MigrationRequest;
 import com.internship.testcontainers_postgres_manager.dto.ParserWarningsResponse;
 import com.internship.testcontainers_postgres_manager.dto.ReplayAction;
 import com.internship.testcontainers_postgres_manager.dto.ReplayRequest;
 import com.internship.testcontainers_postgres_manager.dto.ReplayStatsResponse;
+import com.internship.testcontainers_postgres_manager.dto.SandboxResponse;
 import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 import com.internship.testcontainers_postgres_manager.dto.SeedRequest;
 import com.internship.testcontainers_postgres_manager.exception.ApiException;
@@ -175,5 +178,55 @@ class SandboxServiceLifecycleTest {
         ApiException badLimit = assertThrows(ApiException.class, () -> service.getWarnings("sbx-001", 0));
         assertEquals(HttpStatus.BAD_REQUEST, badLimit.getStatus());
         assertEquals("VALIDATION_ERROR", badLimit.getCode());
+    }
+
+    @Test
+    void createSandbox_containerConstructionFailure_releasesInFlightCapacityReservation() {
+        SandboxCdcReplayer cdc = new SandboxCdcReplayer("localhost:9092", 10, 1000);
+        AtomicInteger calls = new AtomicInteger();
+        SandboxService service = new SandboxService(
+                registry, new SandboxSeeder(), new SandboxMigrator(),
+                simulator, cdc, events, "simulator",
+                "postgres:17-alpine", "sandbox_db", "sandbox_user", 1,
+                () -> {
+                    if (calls.incrementAndGet() == 1) {
+                        throw new IllegalArgumentException("invalid container config");
+                    }
+                    return new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine")) {
+                        @Override
+                        public void start() {
+                        }
+
+                        @Override
+                        public String getContainerId() {
+                            return "cid-001";
+                        }
+
+                        @Override
+                        public String getHost() {
+                            return "localhost";
+                        }
+
+                        @Override
+                        public Integer getMappedPort(int originalPort) {
+                            return 5432;
+                        }
+
+                        @Override
+                        public String getJdbcUrl() {
+                            return "jdbc:postgresql://localhost:5432/sandbox_db";
+                        }
+                    };
+                });
+
+        ApiException failure = assertThrows(ApiException.class,
+                () -> service.createSandbox(new CreateSandboxRequest("first", "shadowbase_prod")));
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, failure.getStatus());
+        assertEquals(0, registry.count());
+
+        // With maxSandboxes=1, this would fail with 409 SANDBOX_LIMIT_REACHED if inFlightCreations leaked.
+        SandboxResponse created = service.createSandbox(new CreateSandboxRequest("second", "shadowbase_prod"));
+        assertEquals("sbx-001", created.sandboxId());
+        assertEquals(1, registry.count());
     }
 }

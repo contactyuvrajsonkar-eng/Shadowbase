@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -62,10 +63,12 @@ public class SandboxService {
     private final String databaseName;
     private final String username;
     private final int maxSandboxes;
+    private final Supplier<PostgreSQLContainer> containerFactory;
     private final Object capacityLock = new Object();
     private int inFlightCreations;
 
     // Constructor injection: Spring passes in the shared objects and reads the settings
+    @Autowired
     public SandboxService(SandboxRegistry registry,
                           SandboxSeeder seeder,
                           SandboxMigrator migrator,
@@ -77,16 +80,41 @@ public class SandboxService {
                           @Value("${sandbox.postgres.database}") String databaseName,
                           @Value("${sandbox.postgres.username}") String username,
                           @Value("${sandbox.max-sandboxes}") int maxSandboxes) {
+        this(registry, seeder, migrator, simulator, cdcReplayer, events,
+                replayMode, postgresImage, databaseName, username, maxSandboxes, null);
+    }
+
+    SandboxService(SandboxRegistry registry,
+                   SandboxSeeder seeder,
+                   SandboxMigrator migrator,
+                   SandboxReplayer simulator,
+                   SandboxCdcReplayer cdcReplayer,
+                   SandboxEventStreamer events,
+                   String replayMode,
+                   String postgresImage,
+                   String databaseName,
+                   String username,
+                   int maxSandboxes,
+                   Supplier<PostgreSQLContainer> containerFactory) {
         this.registry = registry;
         this.seeder = seeder;
         this.migrator = migrator;
-        this.replayer = chooseReplayEngine(replayMode,simulator,()->cdcReplayer);
+        this.replayer = chooseReplayEngine(replayMode, simulator, () -> cdcReplayer);
         this.events = events;
         this.postgresImage = postgresImage;
         this.databaseName = databaseName;
         this.username = username;
         this.maxSandboxes = maxSandboxes;
+        this.containerFactory = containerFactory != null ? containerFactory : this::defaultContainer;
         log.info("Replay engine: {}", this.replayer.getClass().getSimpleName());
+    }
+
+    private PostgreSQLContainer defaultContainer() {
+        return new PostgreSQLContainer(DockerImageName.parse(postgresImage))
+                .withDatabaseName(databaseName)
+                .withUsername(username)
+                .withPassword(UUID.randomUUID().toString())
+                .withStartupTimeout(START_TIMEOUT);
     }
     
     public ReplayEngine getReplayer()
@@ -120,18 +148,17 @@ public class SandboxService {
         }
 
         boolean registered = false;
-        PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse(postgresImage))
-                .withDatabaseName(databaseName)
-                .withUsername(username)
-                .withPassword(UUID.randomUUID().toString())
-                .withStartupTimeout(START_TIMEOUT);
+        PostgreSQLContainer container = null;
 
         try {
             try {
-                // Starts the container outside capacityLock, then WAITS until PostgreSQL is ready
+                // Build and start the container outside capacityLock, then wait until PostgreSQL is ready
+                container = containerFactory.get();
                 container.start();
             } catch (RuntimeException e) {
-                stopQuietly(container);
+                if (container != null) {
+                    stopQuietly(container);
+                }
                 String reason = describeStartFailure(e);
                 log.error("Sandbox container failed to start: {}", reason, e);
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
