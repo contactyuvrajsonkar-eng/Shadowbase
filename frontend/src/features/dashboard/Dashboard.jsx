@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import ErrorMonitor from "./ErrorMonitor";
+import SQLEditor from "../../components/SQLEditor";
 import {
   connectToEvents,
   getMetrics,
@@ -177,6 +178,15 @@ function Dashboard() {
             <span className="nav-icon">⚠️</span>
             <span>Error Monitor</span>
           </button>
+          <button
+            className={`nav-item ${
+              activePage === "editor" ? "active" : ""
+            }`}
+            onClick={() => setActivePage("editor")}
+          >
+            <span className="nav-icon">⌨️</span>
+            <span>SQL Editor</span>
+          </button>
         </nav>
 
         {/* System Status */}
@@ -216,9 +226,11 @@ function Dashboard() {
 
       {/* Main Content */}
       <main className="main-content">
-        {activePage === "errors" ? (
+          {activePage === "errors" ? (
           <ErrorMonitor sqlErrors={sqlErrors} />
-        ) : (
+            ) : activePage === "editor" ? (
+          <SQLEditor sandboxId={sandboxId} />
+         ) : (
           <>
             {/* Dashboard Header */}
             <header className="dashboard-header">
