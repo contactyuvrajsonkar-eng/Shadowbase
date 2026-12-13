@@ -229,7 +229,7 @@ function Dashboard() {
           {activePage === "errors" ? (
           <ErrorMonitor sqlErrors={sqlErrors} />
             ) : activePage === "editor" ? (
-          <SQLEditor />
+          <SQLEditor sandboxId={sandboxId} />
          ) : (
           <>
             {/* Dashboard Header */}
