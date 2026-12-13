@@ -2,10 +2,17 @@ package com.internship.testcontainers_postgres_manager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
+import com.internship.testcontainers_postgres_manager.dto.ReplayStatsResponse;
+import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 import com.shadowbase.cdc.replay.AppliedEvent;
+import com.shadowbase.cdc.replay.BatchResult;
 import com.shadowbase.cdc.replay.CdcRecord;
+import com.shadowbase.cdc.replay.ParserWarning;
 import com.shadowbase.cdc.replay.ReplayFailure;
 
 /** Plain unit test: no Docker and no Kafka. */
@@ -43,5 +50,29 @@ class TelemetryReplayListenerTest {
                 telemetry.latestErrors(2).get(0).message());                 // newest first
         assertEquals("unknown", telemetry.latestErrors(2).get(1).sqlState());
         assertEquals("UNKNOWN", telemetry.latestErrors(2).get(1).operation());
+    }
+
+    @Test
+    void warningsAndBatchProgress_updateTelemetryWarningsAndStats() {
+        SandboxTelemetry telemetry = new SandboxTelemetry();
+        TelemetryReplayListener listener = new TelemetryReplayListener(telemetry);
+
+        ParserWarning warning = ParserWarning.from(RECORD, "orders", "Unsupported Debezium operation: t");
+        listener.applied(new AppliedEvent(RECORD, "orders", "c", 2, 15));
+        listener.failed(new ReplayFailure(RECORD, "orders", null, ReplayFailure.Reason.DECODE, null, "bad", 0));
+        listener.warned(warning);
+        listener.batchCompleted(new BatchResult(List.of(), List.of(), List.of(warning), 2, 1, Map.of()));
+
+        assertEquals(1, telemetry.latestWarnings(10).size());
+        assertEquals("UNSUPPORTED_OPERATION", telemetry.latestWarnings(10).get(0).code());
+        assertEquals("UNKNOWN", telemetry.latestErrors(1).get(0).operation());
+
+        ReplayStatsResponse stats = telemetry.toStats("sbx-001", SandboxStatus.REPLAYING);
+        assertEquals(4L, stats.totalProcessed());
+        assertEquals(1L, stats.appliedCount());
+        assertEquals(1L, stats.failedCount());
+        assertEquals(1L, stats.warnedCount());
+        assertEquals(2L, stats.ignoredCount());
+        assertEquals(1, stats.waitingCount());
     }
 }

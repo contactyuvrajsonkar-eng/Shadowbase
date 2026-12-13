@@ -2,6 +2,7 @@ package com.shadowbase.replay;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -209,7 +210,7 @@ private static Map<String, Object> decodeDebeziumDecimal(
         }
 
         if (!SOURCE_DATABASE.equals(sourceDatabase)) {
-            throw new IllegalArgumentException("Unexpected source database");
+            throw new IllegalArgumentException("Unexpected source database: " + sourceDatabase);
         }
 
         if (!SOURCE_SCHEMA.equals(schema)) {
@@ -375,7 +376,12 @@ private static Map<String, Object> decodeDebeziumDecimal(
         }
 
         if (value instanceof String text) {
-            return OffsetDateTime.parse(text);
+            try {
+                return OffsetDateTime.parse(text);
+            } catch (DateTimeParseException e) {
+                throw new IllegalArgumentException(
+                        field + " must be a valid ISO-8601 timestamp", e);
+            }
         }
 
         throw new IllegalArgumentException(

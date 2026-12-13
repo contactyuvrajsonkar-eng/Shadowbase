@@ -211,6 +211,76 @@ class StreamReplayerTest {
         assertEquals(1L, result.nextOffsets().get(ORDERS_P0));
     }
 
+    @Test
+    void decodeAndMappingErrors_emitParserWarningsAndTrackStats_withoutBreakingDecodeFailures() throws SQLException {
+        List<ParserWarning> listenedWarnings = new ArrayList<>();
+        List<BatchResult> completedBatches = new ArrayList<>();
+        ReplayListener listener = new ReplayListener() {
+            @Override
+            public void warned(ParserWarning warning) {
+                listenedWarnings.add(warning);
+            }
+
+            @Override
+            public void batchCompleted(BatchResult result) {
+                completedBatches.add(result);
+            }
+        };
+
+        long[] now = {1764151200250L};
+        StreamReplayer replayer = new StreamReplayer(jsonReader(), executor, () -> null,
+                listener, 3, 0, () -> now[0]);
+
+        CdcRecord badJson = new CdcRecord(ORDERS, 0, 0, "{\"id\":1}", "not json");
+        CdcRecord unsupportedOp = record(ORDERS, 1, 10, "t", 100, order(10, 3));
+        CdcRecord unsupportedTable = new CdcRecord("shadowbase.public.payments", 0, 0, "{\"id\":1}",
+                "{\"before\":null,\"after\":{\"id\":1},\"source\":{\"db\":\"shadowbase_prod\",\"schema\":\"public\",\"table\":\"payments\",\"lsn\":101,\"ts_ms\":1764151200000},\"op\":\"c\"}");
+        CdcRecord keyMismatch = new CdcRecord(ORDERS, 0, 2, "{\"id\":99}",
+                "{\"before\":null,\"after\":" + order(10, 3)
+                        + ",\"source\":{\"db\":\"shadowbase_prod\",\"schema\":\"public\",\"table\":\"orders\",\"lsn\":102,\"ts_ms\":1764151200000},\"op\":\"c\"}");
+        CdcRecord validInsert = record(CUSTOMERS, 0, 3, "c", 103, customer(3));
+        CdcRecord tombstone = new CdcRecord(CUSTOMERS, 1, 1, "{\"id\":3}", null);
+
+        BatchResult result = replayer.process(List.of(
+                badJson, unsupportedOp, unsupportedTable, keyMismatch, validInsert, tombstone));
+
+        assertEquals(1, result.applied().size());
+        assertEquals(250L, result.applied().get(0).lagMs());
+        assertEquals(4, result.failures().size());
+        assertTrue(result.failures().stream().allMatch(f -> f.reason() == ReplayFailure.Reason.DECODE));
+        assertEquals(4, result.warnings().size());
+        assertEquals(List.of(
+                ParserWarning.Code.UNREADABLE_EVENT,
+                ParserWarning.Code.UNSUPPORTED_OPERATION,
+                ParserWarning.Code.UNSUPPORTED_TABLE,
+                ParserWarning.Code.KEY_ID_MISMATCH),
+                result.warnings().stream().map(ParserWarning::code).toList());
+        assertEquals(result.warnings(), listenedWarnings);
+        assertEquals(1, completedBatches.size());
+
+        ReplayStats.Snapshot stats = replayer.stats().snapshot();
+        assertEquals(ReplayStats.Status.RUNNING, stats.status());
+        assertEquals(1L, stats.appliedCount());
+        assertEquals(4L, stats.failedCount());
+        assertEquals(4L, stats.warnedCount());
+        assertEquals(1L, stats.ignoredCount());
+        assertEquals(0, stats.waitingCount());
+        assertEquals(6L, stats.totalProcessed());
+    }
+
+    @Test
+    void nullBatchOrNullTopic_isHandledGracefully() throws SQLException {
+        StreamReplayer replayer = replayer(3);
+        BatchResult empty = replayer.process(null);
+        assertTrue(empty.applied().isEmpty());
+        assertTrue(empty.failures().isEmpty());
+        assertTrue(empty.warnings().isEmpty());
+
+        BatchResult nullTopic = replayer.process(List.of(new CdcRecord(null, 0, 0, "{}", "bad")));
+        assertEquals("unknown", nullTopic.warnings().get(0).table());
+        assertEquals(ParserWarning.Code.UNREADABLE_EVENT, nullTopic.warnings().get(0).code());
+    }
+
     // ------------------------------------------------------------------ database down
 
     @Test

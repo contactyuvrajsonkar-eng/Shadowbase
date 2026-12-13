@@ -19,6 +19,8 @@ import com.internship.testcontainers_postgres_manager.dto.MigrationRequest;
 import com.internship.testcontainers_postgres_manager.dto.MigrationResponse;
 import com.internship.testcontainers_postgres_manager.dto.CreateSandboxRequest;
 import com.internship.testcontainers_postgres_manager.dto.MetricsResponse;
+import com.internship.testcontainers_postgres_manager.dto.ParserWarningsResponse;
+import com.internship.testcontainers_postgres_manager.dto.ReplayStatsResponse;
 import com.internship.testcontainers_postgres_manager.dto.SandboxResponse;
 import com.internship.testcontainers_postgres_manager.dto.SeedRequest;
 import com.internship.testcontainers_postgres_manager.dto.SeedResponse;
@@ -89,6 +91,19 @@ public class SandboxController {
     public SqlErrorsResponse getErrors(@PathVariable("sandboxId") String sandboxId,
                                        @RequestParam(name = "limit", defaultValue = "50") int limit) {
         return sandboxService.getErrors(sandboxId, limit);
+    }
+
+    // GET /api/v1/sandboxes/{sandboxId}/warnings?limit=50 -> 200 OK
+    @GetMapping("/{sandboxId}/warnings")
+    public ParserWarningsResponse getWarnings(@PathVariable("sandboxId") String sandboxId,
+                                              @RequestParam(name = "limit", defaultValue = "50") int limit) {
+        return sandboxService.getWarnings(sandboxId, limit);
+    }
+
+    // GET /api/v1/sandboxes/{sandboxId}/stats -> 200 OK
+    @GetMapping("/{sandboxId}/stats")
+    public ReplayStatsResponse getStats(@PathVariable("sandboxId") String sandboxId) {
+        return sandboxService.getStats(sandboxId);
     }
     
     // GET /api/v1/sandboxes/{sandboxId}/events -> 200 OK, a stream that stays open
