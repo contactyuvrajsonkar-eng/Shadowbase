@@ -1,6 +1,6 @@
 package com.shadowbase.cdc.replay;
 
-/** Gets told about every result. The backend can connect this to its metrics and its error list. */
+/** Gets told about every result. The backend can connect this to its metrics, warnings, and error list. */
 public interface ReplayListener {
 
     ReplayListener NONE = new ReplayListener() {
@@ -10,5 +10,11 @@ public interface ReplayListener {
     }
 
     default void failed(ReplayFailure failure) {
+    }
+
+    default void warned(ParserWarning warning) {
+    }
+
+    default void batchCompleted(BatchResult result) {
     }
 }

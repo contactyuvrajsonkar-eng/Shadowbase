@@ -56,6 +56,8 @@ public final class KafkaReplayLoop {
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"); // a new group starts at the beginning
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");   // we commit ourselves, after the database
 
+        replayer.stats().markRunning();
+        boolean stoppedNormally = false;
         try (KafkaConsumer<String, String> kafka = new KafkaConsumer<>(props)) {
             consumer = kafka;
             kafka.subscribe(topics);
@@ -76,6 +78,9 @@ public final class KafkaReplayLoop {
                     result = cycle.step(batch);
                 } catch (SQLException e) {
                     System.err.println("Shadow database not reachable, trying again: " + e.getMessage());
+                    if (!running) {
+                        break;
+                    }
                     Thread.sleep(1000);
                     continue; // no commit: the events stay in the replayer
                 }
@@ -89,8 +94,28 @@ public final class KafkaReplayLoop {
                     break;
                 }
             }
+            stoppedNormally = true;
         } catch (WakeupException e) {
-            // stop() was called
+            if (running) {
+                replayer.stats().markFailed();
+                throw e;
+            }
+            stoppedNormally = true;
+        } catch (InterruptedException e) {
+            if (running) {
+                replayer.stats().markFailed();
+            } else {
+                stoppedNormally = true;
+            }
+            throw e;
+        } catch (RuntimeException e) {
+            replayer.stats().markFailed();
+            throw e;
+        } finally {
+            consumer = null;
+            if (stoppedNormally) {
+                replayer.stats().markStopped();
+            }
         }
     }
 

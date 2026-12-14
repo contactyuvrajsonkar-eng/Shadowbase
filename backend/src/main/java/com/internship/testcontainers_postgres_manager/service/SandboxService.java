@@ -10,6 +10,8 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,9 +23,11 @@ import com.internship.testcontainers_postgres_manager.dto.CreateSandboxRequest;
 import com.internship.testcontainers_postgres_manager.dto.MetricsResponse;
 import com.internship.testcontainers_postgres_manager.dto.MigrationRequest;
 import com.internship.testcontainers_postgres_manager.dto.MigrationResponse;
+import com.internship.testcontainers_postgres_manager.dto.ParserWarningsResponse;
 import com.internship.testcontainers_postgres_manager.dto.ReplayAction;
 import com.internship.testcontainers_postgres_manager.dto.ReplayRequest;
 import com.internship.testcontainers_postgres_manager.dto.ReplayResponse;
+import com.internship.testcontainers_postgres_manager.dto.ReplayStatsResponse;
 import com.internship.testcontainers_postgres_manager.dto.ReplayStatus;
 import com.internship.testcontainers_postgres_manager.dto.SandboxResponse;
 import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
@@ -40,7 +44,7 @@ import com.internship.testcontainers_postgres_manager.exception.ApiException;
  * simulator (the default) uses SandboxReplayer, cdc uses SandboxCdcReplayer.
  */
 @Service
-public class SandboxService {
+public class SandboxService implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxService.class);
 
@@ -60,8 +64,13 @@ public class SandboxService {
     private final String databaseName;
     private final String username;
     private final int maxSandboxes;
+    private final String replayMode;
+    private final Supplier<PostgreSQLContainer> containerFactory;
+    private final Object capacityLock = new Object();
+    private int inFlightCreations;
 
     // Constructor injection: Spring passes in the shared objects and reads the settings
+    @Autowired
     public SandboxService(SandboxRegistry registry,
                           SandboxSeeder seeder,
                           SandboxMigrator migrator,
@@ -73,16 +82,74 @@ public class SandboxService {
                           @Value("${sandbox.postgres.database}") String databaseName,
                           @Value("${sandbox.postgres.username}") String username,
                           @Value("${sandbox.max-sandboxes}") int maxSandboxes) {
+        this(registry, seeder, migrator, simulator, cdcReplayer, events,
+                replayMode, postgresImage, databaseName, username, maxSandboxes, null);
+    }
+
+    SandboxService(SandboxRegistry registry,
+                   SandboxSeeder seeder,
+                   SandboxMigrator migrator,
+                   SandboxReplayer simulator,
+                   SandboxCdcReplayer cdcReplayer,
+                   SandboxEventStreamer events,
+                   String replayMode,
+                   String postgresImage,
+                   String databaseName,
+                   String username,
+                   int maxSandboxes,
+                   Supplier<PostgreSQLContainer> containerFactory) {
+        if (maxSandboxes < 1) {
+            throw new IllegalArgumentException("sandbox.max-sandboxes must be at least 1");
+        }
+        if (postgresImage == null || postgresImage.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.image must not be blank");
+        }
+        if (databaseName == null || databaseName.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.database must not be blank");
+        }
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.username must not be blank");
+        }
         this.registry = registry;
         this.seeder = seeder;
         this.migrator = migrator;
-        this.replayer = chooseReplayEngine(replayMode,simulator,()->cdcReplayer);
+        this.replayer = chooseReplayEngine(replayMode, simulator, () -> cdcReplayer);
+        this.replayMode = normalizeReplayMode(replayMode);
         this.events = events;
         this.postgresImage = postgresImage;
         this.databaseName = databaseName;
         this.username = username;
         this.maxSandboxes = maxSandboxes;
+        this.containerFactory = containerFactory != null ? containerFactory : this::defaultContainer;
         log.info("Replay engine: {}", this.replayer.getClass().getSimpleName());
+    }
+
+    public int getActiveSandboxCount() {
+        return registry.count();
+    }
+
+    public int getMaxSandboxes() {
+        return maxSandboxes;
+    }
+
+    public String getReplayMode() {
+        return replayMode;
+    }
+
+    private static String normalizeReplayMode(String mode) {
+        String name = mode == null ? "" : mode.trim();
+        if (name.isEmpty() || name.equalsIgnoreCase("simulator")) {
+            return "simulator";
+        }
+        return "cdc";
+    }
+
+    private PostgreSQLContainer defaultContainer() {
+        return new PostgreSQLContainer(DockerImageName.parse(postgresImage))
+                .withDatabaseName(databaseName)
+                .withUsername(username)
+                .withPassword(UUID.randomUUID().toString())
+                .withStartupTimeout(START_TIMEOUT);
     }
     
     public ReplayEngine getReplayer()
@@ -105,46 +172,63 @@ public class SandboxService {
     }
 
     /** Starts a new PostgreSQL container and remembers it. */
-    public synchronized SandboxResponse createSandbox(CreateSandboxRequest request) {
-
-        if (registry.count() >= maxSandboxes) {
-            // SANDBOX_LIMIT_REACHED is in the API contract (409)
-            throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_LIMIT_REACHED",
-                    "Maximum of " + maxSandboxes + " sandboxes already running");
+    public SandboxResponse createSandbox(CreateSandboxRequest request) {
+        synchronized (capacityLock) {
+            if (registry.count() + inFlightCreations >= maxSandboxes) {
+                // SANDBOX_LIMIT_REACHED is in the API contract (409)
+                throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_LIMIT_REACHED",
+                        "Maximum of " + maxSandboxes + " sandboxes already running");
+            }
+            inFlightCreations++;
         }
 
-        // A fresh random password for every container: nothing secret in the code
-        PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse(postgresImage))
-                .withDatabaseName(databaseName)
-                .withUsername(username)
-                .withPassword(UUID.randomUUID().toString())
-                .withStartupTimeout(START_TIMEOUT);
+        boolean registered = false;
+        PostgreSQLContainer container = null;
 
         try {
-            // Starts the container, then WAITS until PostgreSQL is ready
-            container.start();
-        } catch (RuntimeException e) {
-            stopQuietly(container);
-            String reason = describeStartFailure(e);
-            log.error("Sandbox container failed to start: {}", reason, e);
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
-                    "Could not start the PostgreSQL container: " + reason, e);
+            try {
+                // Build and start the container outside capacityLock, then wait until PostgreSQL is ready
+                container = containerFactory.get();
+                container.start();
+            } catch (RuntimeException e) {
+                if (container != null) {
+                    try {
+                        container.close();
+                    } catch (RuntimeException ignored) {
+                        // The container may never have started; nothing to clean up
+                    }
+                }
+                String reason = describeStartFailure(e);
+                log.error("Sandbox container failed to start: {}", reason, e);
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+                        "Could not start the PostgreSQL container: " + reason, e);
+            }
+
+            Instant createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+            SandboxRecord record;
+            synchronized (capacityLock) {
+                String sandboxId = registry.nextSandboxId();
+                record = new SandboxRecord(
+                        sandboxId, request.name(), createdAt, container, SandboxStatus.CREATED);
+                registry.add(record);
+                inFlightCreations--;
+                registered = true;
+            }
+
+            // Never log the password
+            log.info("Sandbox {} started: containerId={}, host={}, port={}, jdbcUrl={}, sourceDatabase={}",
+                    record.getSandboxId(), container.getContainerId(), container.getHost(),
+                    container.getMappedPort(POSTGRES_INTERNAL_PORT), container.getJdbcUrl(),
+                    request.sourceDatabase());
+
+            return toResponse(record);
+        } finally {
+            if (!registered) {
+                synchronized (capacityLock) {
+                    inFlightCreations--;
+                }
+            }
         }
-
-        String sandboxId = registry.nextSandboxId();
-        Instant createdAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-
-        // Never log the password
-        log.info("Sandbox {} started: containerId={}, host={}, port={}, jdbcUrl={}, sourceDatabase={}",
-                sandboxId, container.getContainerId(), container.getHost(),
-                container.getMappedPort(POSTGRES_INTERNAL_PORT), container.getJdbcUrl(),
-                request.sourceDatabase());
-
-        SandboxRecord record = new SandboxRecord(
-                sandboxId, request.name(), createdAt, container, SandboxStatus.CREATED);
-        registry.add(record);
-
-        return toResponse(record);
     }
 
     /** Returns the public details of one sandbox, or 404 if it does not exist. */
@@ -160,13 +244,28 @@ public class SandboxService {
     /** Returns the newest SQL errors of one sandbox. The contract's default limit is 50. */
     public SqlErrorsResponse getErrors(String sandboxId, int limit) {
         SandboxRecord record = getRecord(sandboxId);
+        validateLimit(limit);
+        return new SqlErrorsResponse(sandboxId, record.getTelemetry().latestErrors(limit));
+    }
 
-        // Maximum of 500 is my assumption: the contract only shows limit=50
+    /** Returns the newest CDC parser warnings of one sandbox. */
+    public ParserWarningsResponse getWarnings(String sandboxId, int limit) {
+        SandboxRecord record = getRecord(sandboxId);
+        validateLimit(limit);
+        return new ParserWarningsResponse(sandboxId, record.getTelemetry().latestWarnings(limit));
+    }
+
+    /** Returns aggregate replay statistics for one sandbox. */
+    public ReplayStatsResponse getStats(String sandboxId) {
+        SandboxRecord record = getRecord(sandboxId);
+        return record.getTelemetry().toStats(sandboxId, record.getStatus());
+    }
+
+    private static void validateLimit(int limit) {
         if (limit < 1 || limit > 500) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                     "limit must be between 1 and 500");
         }
-        return new SqlErrorsResponse(sandboxId, record.getTelemetry().latestErrors(limit));
     }
 
     /** Opens a live event stream (Server-Sent Events) for one sandbox. */
@@ -189,6 +288,9 @@ public class SandboxService {
 
         // Claim the sandbox: only one seed can run at a time for the same sandbox
         synchronized (record) {
+            if (registry.find(sandboxId).isEmpty()) {
+                throw sandboxNotFound(sandboxId);
+            }
             boolean busy = record.getStatus() == SandboxStatus.SEEDING
                     || record.getStatus() == SandboxStatus.REPLAYING;
             if (busy || !record.getContainer().isRunning()) {
@@ -200,11 +302,15 @@ public class SandboxService {
 
         try {
             Map<String, Integer> rowCounts = seeder.seed(record.getContainer());
-            record.setStatus(SandboxStatus.SEEDED);
+            synchronized (record) {
+                record.setStatus(SandboxStatus.SEEDED);
+            }
             log.info("Sandbox {} seeded (mode={}): {}", sandboxId, request.mode(), rowCounts);
             return new SeedResponse(sandboxId, SandboxStatus.SEEDED, rowCounts);
-        } catch (SQLException e) {
-            record.setStatus(SandboxStatus.FAILED);
+        } catch (SQLException | RuntimeException e) {
+            synchronized (record) {
+                record.setStatus(SandboxStatus.FAILED);
+            }
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
                     "Could not seed the database", e);
         }
@@ -223,7 +329,9 @@ public class SandboxService {
             if (registry.find(sandboxId).isEmpty()) {
                 throw sandboxNotFound(sandboxId);
             }
-            if (record.getStatus() == SandboxStatus.SEEDING || !record.getContainer().isRunning()) {
+            if (record.getStatus() == SandboxStatus.SEEDING
+                    || record.getStatus() == SandboxStatus.FAILED
+                    || !record.getContainer().isRunning()) {
                 throw new ApiException(HttpStatus.CONFLICT, "SANDBOX_NOT_READY",
                         "Sandbox is not ready for a migration");
             }
@@ -280,18 +388,26 @@ public class SandboxService {
                     "Sandbox must be seeded before a replay can start");
         }
 
-        replayer.start(record);
+        // Set REPLAYING before launching background threads so immediate failures
+        // can atomically transition REPLAYING -> FAILED without racing.
         record.setStatus(SandboxStatus.REPLAYING);
+        record.getTelemetry().markReplayStarted();
+        try {
+            replayer.start(record);
+        } catch (RuntimeException e) {
+            record.setStatus(status);
+            throw e;
+        }
         log.info("Replay started on sandbox {}", record.getSandboxId());
         return new ReplayResponse(record.getSandboxId(), ReplayStatus.RUNNING);
     }
 
     private ReplayResponse stopReplay(SandboxRecord record) {
         replayer.stop(record.getSandboxId());
+        record.getTelemetry().markReplayStopped();
 
         // Only a sandbox that was really replaying becomes STOPPED
-        if (record.getStatus() == SandboxStatus.REPLAYING) {
-            record.setStatus(SandboxStatus.STOPPED);
+        if (record.compareAndSetStatus(SandboxStatus.REPLAYING, SandboxStatus.STOPPED)) {
             log.info("Replay stopped on sandbox {}", record.getSandboxId());
         }
         return new ReplayResponse(record.getSandboxId(), ReplayStatus.STOPPED);
@@ -323,9 +439,10 @@ public class SandboxService {
             }
 
             // A running replay must stop before its container disappears
-            if (record.getStatus() == SandboxStatus.REPLAYING) {
+            if (record.getStatus() == SandboxStatus.REPLAYING || replayer.isRunning(sandboxId)) {
                 replayer.stop(sandboxId);
-                record.setStatus(SandboxStatus.STOPPED);
+                record.getTelemetry().markReplayStopped();
+                record.compareAndSetStatus(SandboxStatus.REPLAYING, SandboxStatus.STOPPED);
             }
 
             try {
@@ -338,10 +455,31 @@ public class SandboxService {
                         "Could not stop the PostgreSQL container", e);
             }
 
-            // 2) Only now forget the sandbox and end its live streams
+            // 2) Only now forget the sandbox, end its live streams, and clean up replay resources
             registry.remove(sandboxId);
             events.closeAll(sandboxId);
+            replayer.cleanup(record);
             log.info("Sandbox {} deleted, container stopped and removed", sandboxId);
+        }
+    }
+
+    /** Stops active replays, SSE streams, and sandbox containers on graceful shutdown. */
+    @Override
+    public void destroy() {
+        for (SandboxRecord record : registry.findAll()) {
+            String sandboxId = record.getSandboxId();
+            try {
+                replayer.stop(sandboxId);
+                record.getTelemetry().markReplayStopped();
+            } catch (RuntimeException e) {
+                log.warn("Failed to stop replay for sandbox {} during shutdown: {}", sandboxId, e.getMessage());
+            }
+            if (record.getContainer() != null) {
+                stopQuietly(record.getContainer());
+            }
+            registry.remove(sandboxId);
+            events.closeAll(sandboxId);
+            replayer.cleanup(record);
         }
     }
 
@@ -352,7 +490,7 @@ public class SandboxService {
 
     private void stopQuietly(PostgreSQLContainer container) {
         try {
-            container.stop();
+            container.close();
         } catch (RuntimeException ignored) {
             // The container may never have started; nothing to clean up
         }

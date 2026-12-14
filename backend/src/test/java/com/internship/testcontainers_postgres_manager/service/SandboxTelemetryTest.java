@@ -9,7 +9,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import com.internship.testcontainers_postgres_manager.dto.MetricsResponse;
+import com.internship.testcontainers_postgres_manager.dto.ParserWarningItem;
+import com.internship.testcontainers_postgres_manager.dto.ReplayStatsResponse;
+import com.internship.testcontainers_postgres_manager.dto.SandboxStatus;
 import com.internship.testcontainers_postgres_manager.dto.SqlErrorItem;
+import com.shadowbase.cdc.replay.CdcRecord;
+import com.shadowbase.cdc.replay.ParserWarning;
 
 /** Plain unit test: no Docker and no Spring needed. */
 class SandboxTelemetryTest {
@@ -79,6 +84,54 @@ class SandboxTelemetryTest {
         assertEquals(2, telemetry.columnUsageCount("ORDERS", "status"));
         assertEquals(1, telemetry.columnUsageCount("customers", "status"));
         assertEquals(0, telemetry.columnUsageCount("orders", "email"));
+    }
+
+    @Test
+    void warnings_areStoredNewestFirstRespectLimitAndNotifyListeners() {
+        SandboxTelemetry telemetry = new SandboxTelemetry();
+        List<ParserWarningItem> received = new ArrayList<>();
+        Consumer<ParserWarningItem> listener = received::add;
+        telemetry.addWarningListener(listener);
+
+        CdcRecord rec1 = new CdcRecord("shadowbase.public.orders", 0, 1L, "{}", "{}");
+        CdcRecord rec2 = new CdcRecord("shadowbase.public.orders", 0, 2L, "{}", "{}");
+        telemetry.recordWarning(ParserWarning.from(rec1, "orders", "Not valid JSON"));
+        telemetry.recordWarning(ParserWarning.from(rec2, "orders", "Unsupported Debezium operation: t"));
+        telemetry.removeWarningListener(listener);
+        telemetry.recordWarning(ParserWarning.from(null, "orders", "Kafka key id does not match"));
+
+        List<ParserWarningItem> latest = telemetry.latestWarnings(2);
+        assertEquals(2, latest.size());
+        assertEquals("wrn-003", latest.get(0).warningId());
+        assertEquals("KEY_ID_MISMATCH", latest.get(0).code());
+        assertEquals("wrn-002", latest.get(1).warningId());
+        assertEquals("UNSUPPORTED_OPERATION", latest.get(1).code());
+        assertEquals(2L, latest.get(1).offset());
+        assertEquals(2, received.size());
+    }
+
+    @Test
+    void toStats_reportsLifecycleCountsAndErrorRate() {
+        SandboxTelemetry telemetry = new SandboxTelemetry();
+        telemetry.markReplayStarted();
+        telemetry.recordSuccess(50);
+        telemetry.recordSuccess(100);
+        telemetry.recordError("UPDATE", "orders", "missing column", "42703", 120);
+        telemetry.recordWarning(ParserWarning.from(null, "orders", "Not valid JSON"));
+        telemetry.recordBatchProgress(3, 2);
+
+        ReplayStatsResponse stats = telemetry.toStats("sbx-001", SandboxStatus.REPLAYING);
+        assertEquals("sbx-001", stats.sandboxId());
+        assertEquals(SandboxStatus.REPLAYING, stats.status());
+        assertEquals(6L, stats.totalProcessed());
+        assertEquals(2L, stats.appliedCount());
+        assertEquals(1L, stats.failedCount());
+        assertEquals(1L, stats.warnedCount());
+        assertEquals(3L, stats.ignoredCount());
+        assertEquals(2, stats.waitingCount());
+        assertEquals(33.33, stats.errorRatePercent(), 0.001);
+        assertEquals(120L, stats.lagMs());
+        assertTrue(stats.startedAt() != null);
     }
 
 }

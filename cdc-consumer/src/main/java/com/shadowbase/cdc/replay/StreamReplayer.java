@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.SQLNonTransientConnectionException;
 import java.sql.SQLTransientConnectionException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -88,6 +89,7 @@ public final class StreamReplayer {
     private final int maxFkAttempts;
     private final long retryDelayMs;
     private final LongSupplier clock;
+    private final ReplayStats stats;
     private final DebeziumSqlMapper mapper = new DebeziumSqlMapper();
 
     // Events that are not applied yet, in the order they were polled
@@ -117,10 +119,15 @@ public final class StreamReplayer {
         this.json = json;
         this.executor = executor;
         this.connections = connections;
-        this.listener = listener;
+        this.listener = listener == null ? ReplayListener.NONE : listener;
         this.maxFkAttempts = maxFkAttempts;
         this.retryDelayMs = retryDelayMs;
         this.clock = clock;
+        this.stats = new ReplayStats(() -> Instant.ofEpochMilli(clock.getAsLong()));
+    }
+
+    public ReplayStats stats() {
+        return stats;
     }
 
     /**
@@ -131,38 +138,69 @@ public final class StreamReplayer {
      *                      in memory and are tried again by the next call.
      */
     public BatchResult process(List<CdcRecord> records) throws SQLException {
-        // 1) Decode every message. A pure step, so it is a stream.
-        List<Decoded> decoded = records.stream().map(this::decode).toList();
+        List<CdcRecord> input = records == null ? List.of() : records;
+        if (stats.status() != ReplayStats.Status.RUNNING) {
+            stats.markRunning();
+        }
 
-        // 2) Unreadable messages are reported at once, tombstones need nothing, the rest must run
+        // 1) Decode every message. A pure step, so it is a stream.
+        List<Decoded> decoded = input.stream().map(this::decode).toList();
+
+        // 2) Unreadable/unmapped messages emit both DECODE failures and ParserWarnings; tombstones are ignored
         List<ReplayFailure> failures = new ArrayList<>();
-        decoded.stream()
-                .filter(d -> d.error() != null)
-                .map(StreamReplayer::decodeFailure)
-                .forEach(failures::add);
-        failures.forEach(listener::failed);
+        List<ParserWarning> warnings = new ArrayList<>();
+        for (Decoded d : decoded) {
+            if (d.error() != null) {
+                ReplayFailure failure = decodeFailure(d);
+                failures.add(failure);
+                listener.failed(failure);
+                stats.recordFailed();
+
+                ParserWarning warning = ParserWarning.from(d.record(), d.table(), d.error());
+                warnings.add(warning);
+                listener.warned(warning);
+                stats.recordWarned();
+            }
+        }
         int ignored = (int) decoded.stream().filter(d -> d.error() == null && !d.runnable()).count();
+        stats.recordIgnored(ignored);
         decoded.stream().filter(Decoded::runnable).map(Item::new).forEach(pending::add);
 
         // 3) Remember how far we have read in every partition
-        records.stream()
+        input.stream()
                 .collect(Collectors.toMap(PartitionKey::of, r -> r.offset() + 1, Long::max))
                 .forEach((partition, offset) -> seen.merge(partition, offset, Long::max));
 
         // 4) Apply what can be applied
         List<AppliedEvent> applied = new ArrayList<>();
-        if (!pending.isEmpty()) {
-            applyPending(applied, failures);
+        boolean completed = false;
+        try {
+            if (!pending.isEmpty()) {
+                applyPending(applied, failures);
+            }
+            completed = true;
+        } finally {
+            stats.setWaiting(pending.size());
+
+            // 5) Offsets: the first event that still waits, else the offset after the last one seen
+            Map<PartitionKey, Long> firstWaiting = pending.stream()
+                    .collect(Collectors.toMap(Item::partition, i -> i.decoded.record().offset(), Long::min));
+            Map<PartitionKey, Long> nextOffsets = seen.keySet().stream()
+                    .collect(Collectors.toMap(p -> p, p -> firstWaiting.getOrDefault(p, seen.get(p))));
+
+            BatchResult result = new BatchResult(List.copyOf(applied), List.copyOf(failures),
+                    List.copyOf(warnings), ignored, pending.size(), Map.copyOf(nextOffsets));
+            if (completed) {
+                listener.batchCompleted(result);
+                return result;
+            }
+            try {
+                listener.batchCompleted(result);
+            } catch (RuntimeException ignoredListenerError) {
+                // Never mask the SQLException that is already unwinding
+            }
         }
-
-        // 5) Offsets: the first event that still waits, else the offset after the last one seen
-        Map<PartitionKey, Long> firstWaiting = pending.stream()
-                .collect(Collectors.toMap(Item::partition, i -> i.decoded.record().offset(), Long::min));
-        Map<PartitionKey, Long> nextOffsets = seen.keySet().stream()
-                .collect(Collectors.toMap(p -> p, p -> firstWaiting.getOrDefault(p, seen.get(p))));
-
-        return new BatchResult(List.copyOf(applied), List.copyOf(failures), ignored,
-                pending.size(), Map.copyOf(nextOffsets));
+        throw new AssertionError("Unreachable");
     }
 
     private void applyPending(List<AppliedEvent> applied, List<ReplayFailure> failures) throws SQLException {
@@ -221,6 +259,7 @@ public final class StreamReplayer {
                     (System.nanoTime() - startedAt) / 1_000_000, lagMs(d));
             applied.add(event);
             listener.applied(event);
+            stats.recordApplied();
             return Outcome.APPLIED;
         } catch (SQLException e) {
             if (isConnectionProblem(e)) {
@@ -248,6 +287,7 @@ public final class StreamReplayer {
     private void report(List<ReplayFailure> failures, ReplayFailure failure) {
         failures.add(failure);
         listener.failed(failure);
+        stats.recordFailed();
     }
 
     // ------------------------------------------------------------------ decoding
@@ -299,12 +339,15 @@ public final class StreamReplayer {
     }
 
     private static String tableOf(CdcRecord record) {
-        String topic = record.topic();
+        String topic = record == null ? null : record.topic();
+        if (topic == null || topic.isBlank()) {
+            return "unknown";
+        }
         return topic.substring(topic.lastIndexOf('.') + 1);
     }
 
-    private static long lagMs(Decoded d) {
-        return d.sourceTsMs() > 0 ? Math.max(0, System.currentTimeMillis() - d.sourceTsMs()) : 0;
+    private long lagMs(Decoded d) {
+        return d.sourceTsMs() > 0 ? Math.max(0, clock.getAsLong() - d.sourceTsMs()) : 0;
     }
 
     private static boolean isConnectionProblem(SQLException e) {

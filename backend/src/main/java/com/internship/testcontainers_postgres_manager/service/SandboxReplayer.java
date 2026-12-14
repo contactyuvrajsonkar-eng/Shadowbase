@@ -127,9 +127,7 @@ public class SandboxReplayer implements DisposableBean, ReplayEngine {
                 log.warn("Container of sandbox {} is not running, stopping its replay",
                         record.getSandboxId());
                 stop(record.getSandboxId());
-                if (record.getStatus() == SandboxStatus.REPLAYING) {
-                    record.setStatus(SandboxStatus.FAILED);
-                }
+                record.compareAndSetStatus(SandboxStatus.REPLAYING, SandboxStatus.FAILED);
                 return;
             }
 
@@ -175,6 +173,8 @@ public class SandboxReplayer implements DisposableBean, ReplayEngine {
     /** Called by Spring when the application shuts down. */
     @Override
     public void destroy() {
+        running.values().forEach(task -> task.cancel(false));
+        running.clear();
         scheduler.shutdownNow();
     }
 }

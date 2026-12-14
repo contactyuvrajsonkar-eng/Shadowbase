@@ -12,4 +12,8 @@ public interface ReplayEngine {
     void start(SandboxRecord record);
 
     void stop(String sandboxId);
+
+    /** Best-effort cleanup of engine-specific resources when a sandbox is deleted. */
+    default void cleanup(SandboxRecord record) {
+    }
 }

@@ -194,6 +194,56 @@ Response: `200 OK`
 }
 ```
 
+## Get CDC Parser Warnings
+
+`GET /sandboxes/{sandboxId}/warnings?limit=50`
+
+Response: `200 OK`
+
+```json
+{
+  "sandboxId": "sbx-001",
+  "items": [
+    {
+      "warningId": "wrn-001",
+      "code": "UNSUPPORTED_OPERATION",
+      "tableName": "orders",
+      "topic": "shadowbase.public.orders",
+      "partition": 0,
+      "offset": 12,
+      "message": "Unsupported CDC operation TRUNCATE",
+      "occurredAt": "2026-11-13T17:26:00Z"
+    }
+  ]
+}
+```
+
+Allowed warning codes: `UNSUPPORTED_OPERATION`, `UNSUPPORTED_TABLE`, `UNREADABLE_EVENT`, `KEY_ID_MISMATCH`, `INVALID_EVENT_DATA`.  
+Query parameter `limit` defaults to `50` and must be between `1` and `500`.
+
+## Get Replay Statistics
+
+`GET /sandboxes/{sandboxId}/stats`
+
+Response: `200 OK`
+
+```json
+{
+  "sandboxId": "sbx-001",
+  "status": "REPLAYING",
+  "totalProcessed": 25,
+  "appliedCount": 22,
+  "failedCount": 2,
+  "warnedCount": 1,
+  "ignoredCount": 1,
+  "waitingCount": 0,
+  "errorRatePercent": 8.33,
+  "lagMs": 140,
+  "startedAt": "2026-11-13T17:21:00Z",
+  "updatedAt": "2026-11-13T17:26:00Z"
+}
+```
+
 ## Live Updates
 
 `GET /sandboxes/{sandboxId}/events`
@@ -206,6 +256,9 @@ data: {"sandboxId":"sbx-001","queriesReplayed":24,"errorCount":2,"errorRatePerce
 
 event: sql-error
 data: {"eventId":"evt-001","operation":"UPDATE","tableName":"orders","message":"Column status does not exist","sqlState":"42703","occurredAt":"2026-11-13T17:26:00Z"}
+
+event: parser-warning
+data: {"warningId":"wrn-001","code":"UNSUPPORTED_OPERATION","tableName":"orders","topic":"shadowbase.public.orders","partition":0,"offset":12,"message":"Unsupported CDC operation TRUNCATE","occurredAt":"2026-11-13T17:26:00Z"}
 ```
 
 ## Delete a Sandbox
@@ -226,4 +279,4 @@ Success response: `204 No Content`.
 }
 ```
 
-Common error codes: `VALIDATION_ERROR`, `SANDBOX_NOT_FOUND`, `SANDBOX_NOT_READY`, `MIGRATION_FAILED`, `INTERNAL_ERROR`.
+Common error codes: `VALIDATION_ERROR`, `SANDBOX_NOT_FOUND`, `SANDBOX_NOT_READY`, `SANDBOX_LIMIT_REACHED`, `MIGRATION_FAILED`, `REPLAY_UNAVAILABLE`, `INTERNAL_ERROR`.
