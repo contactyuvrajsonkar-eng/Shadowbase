@@ -1,0 +1,8 @@
+.git
+**/target
+.idea
+.classpath
+.project
+**/.settings
+*.log
+clean-build-results.txt
