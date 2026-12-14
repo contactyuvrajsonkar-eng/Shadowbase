@@ -24,7 +24,7 @@ public final class MigrationImpactAnalyzer {
             Statements statements = CCJSqlParserUtil.parseStatements(script);
             List<MigrationWarning> warnings = new ArrayList<>();
 
-            for (Statement statement : statements.getStatements()) {
+            for (Statement statement : statements) {
                 if (!(statement instanceof Alter alter) || alter.getTable() == null
                         || alter.getAlterExpressions() == null) {
                     continue;
