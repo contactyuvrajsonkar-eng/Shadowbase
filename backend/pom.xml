@@ -77,6 +77,13 @@
 		   <groupId>com.shadowbase</groupId>
 		   <artifactId>cdc-consumer</artifactId>
 		   <version>1.0-SNAPSHOT</version>
+		   <!-- Spring Boot already supplies Logback. Keep the CLI logger out of the backend. -->
+		   <exclusions>
+			   <exclusion>
+				   <groupId>org.slf4j</groupId>
+				   <artifactId>slf4j-simple</artifactId>
+			   </exclusion>
+		   </exclusions>
 		</dependency>
        
 

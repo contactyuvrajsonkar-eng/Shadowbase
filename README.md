@@ -71,7 +71,7 @@ Run this command from the project root:
 docker compose exec kafka /kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic shadowbase.public.orders --from-beginning
 ```
 
-The topic contains order change events. Check the event's `payload.op` field:
+The supplied connector uses schema-less JSON. Check the event's top-level `op` field (or `payload.op` if schemas are enabled).
 
 - `r`: snapshot event
 - `c`: insert event
@@ -92,11 +92,13 @@ This stops the services without removing the database volume.
 
 This flow sends PostgreSQL changes through Debezium and Kafka into a disposable sandbox database.
 
-1. Start the local infrastructure and make sure the connector is registered and RUNNING, using the steps above. On Windows, Kafka advertises kafka:9092; follow the Windows hosts-file note in cdc-consumer/README.md so a host-run Java consumer can resolve kafka.
-2. In one terminal at the repository root, build and start the backend in CDC mode:
+1. Start the local infrastructure and check that the connector and its task are both RUNNING. Keep the services running during the demo.
+2. Use a JDK that supports Java 21 and run the following in CMD from the repository root. The local broker advertises `kafka:9092`. The hosts file maps `kafka` to loopback for this JVM only. Omit the hosts option for remote brokers or a backend running inside Docker.
 
+    ```cmd
     mvnw.cmd -pl backend -am -DskipTests package
-    java -jar backend\target\testcontainers-postgres-manager-0.0.1-SNAPSHOT.jar --sandbox.replay.mode=cdc
+    java "-Djdk.net.hosts.file=infra/kafka/local-jvm.hosts" -jar backend\target\testcontainers-postgres-manager-0.0.1-SNAPSHOT.jar --sandbox.replay.mode=cdc --sandbox.replay.kafka.bootstrap-servers=127.0.0.1:9092 --server.address=127.0.0.1
+    ```
 
 If port 8080 is already in use, append --server.port=18081 to the Java command and use port 18081 in the curl URLs below.
 
@@ -111,7 +113,7 @@ If port 8080 is already in use, append --server.port=18081 to the Java command a
     set "SHADOWBASE_DB_USER=postgres"
     set "SHADOWBASE_DB_PASSWORD=local_dev_only"
     cd traffic-generator
-    mvn exec:java -Dexec.args=1
+    mvn compile exec:java -Dexec.args=1
 
 Use the local password configured in docker-compose.yml if it differs. Then check replay metrics and errors:
 
