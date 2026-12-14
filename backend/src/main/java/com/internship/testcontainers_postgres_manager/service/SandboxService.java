@@ -10,6 +10,7 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -43,7 +44,7 @@ import com.internship.testcontainers_postgres_manager.exception.ApiException;
  * simulator (the default) uses SandboxReplayer, cdc uses SandboxCdcReplayer.
  */
 @Service
-public class SandboxService {
+public class SandboxService implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxService.class);
 
@@ -63,6 +64,7 @@ public class SandboxService {
     private final String databaseName;
     private final String username;
     private final int maxSandboxes;
+    private final String replayMode;
     private final Supplier<PostgreSQLContainer> containerFactory;
     private final Object capacityLock = new Object();
     private int inFlightCreations;
@@ -96,10 +98,23 @@ public class SandboxService {
                    String username,
                    int maxSandboxes,
                    Supplier<PostgreSQLContainer> containerFactory) {
+        if (maxSandboxes < 1) {
+            throw new IllegalArgumentException("sandbox.max-sandboxes must be at least 1");
+        }
+        if (postgresImage == null || postgresImage.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.image must not be blank");
+        }
+        if (databaseName == null || databaseName.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.database must not be blank");
+        }
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("sandbox.postgres.username must not be blank");
+        }
         this.registry = registry;
         this.seeder = seeder;
         this.migrator = migrator;
         this.replayer = chooseReplayEngine(replayMode, simulator, () -> cdcReplayer);
+        this.replayMode = normalizeReplayMode(replayMode);
         this.events = events;
         this.postgresImage = postgresImage;
         this.databaseName = databaseName;
@@ -107,6 +122,26 @@ public class SandboxService {
         this.maxSandboxes = maxSandboxes;
         this.containerFactory = containerFactory != null ? containerFactory : this::defaultContainer;
         log.info("Replay engine: {}", this.replayer.getClass().getSimpleName());
+    }
+
+    public int getActiveSandboxCount() {
+        return registry.count();
+    }
+
+    public int getMaxSandboxes() {
+        return maxSandboxes;
+    }
+
+    public String getReplayMode() {
+        return replayMode;
+    }
+
+    private static String normalizeReplayMode(String mode) {
+        String name = mode == null ? "" : mode.trim();
+        if (name.isEmpty() || name.equalsIgnoreCase("simulator")) {
+            return "simulator";
+        }
+        return "cdc";
     }
 
     private PostgreSQLContainer defaultContainer() {
@@ -421,6 +456,26 @@ public class SandboxService {
             events.closeAll(sandboxId);
             replayer.cleanup(record);
             log.info("Sandbox {} deleted, container stopped and removed", sandboxId);
+        }
+    }
+
+    /** Stops active replays, SSE streams, and sandbox containers on graceful shutdown. */
+    @Override
+    public void destroy() {
+        for (SandboxRecord record : registry.findAll()) {
+            String sandboxId = record.getSandboxId();
+            try {
+                replayer.stop(sandboxId);
+                record.getTelemetry().markReplayStopped();
+            } catch (RuntimeException e) {
+                log.warn("Failed to stop replay for sandbox {} during shutdown: {}", sandboxId, e.getMessage());
+            }
+            if (record.getContainer() != null) {
+                stopQuietly(record.getContainer());
+            }
+            registry.remove(sandboxId);
+            events.closeAll(sandboxId);
+            replayer.cleanup(record);
         }
     }
 

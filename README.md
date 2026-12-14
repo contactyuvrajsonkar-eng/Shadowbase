@@ -33,6 +33,8 @@ The migration endpoint uses JSqlParser AST analysis to detect dropped columns. A
 - Docker Desktop
 - Postman
 
+For the complete backend + Docker Compose + containerized backend guide (ports, Windows `hosts` config, `backend/Dockerfile`, health checks, and troubleshooting), see [`docs/docker-setup.md`](docs/docker-setup.md).
+
 ### Start the services
 
 Run these commands from the project root:

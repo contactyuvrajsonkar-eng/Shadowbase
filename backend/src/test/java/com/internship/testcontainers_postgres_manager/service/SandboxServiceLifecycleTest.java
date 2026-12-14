@@ -229,4 +229,46 @@ class SandboxServiceLifecycleTest {
         assertEquals("sbx-001", created.sandboxId());
         assertEquals(1, registry.count());
     }
+
+    @Test
+    void destroy_stopsContainersAndCleansUpAllSandboxesOnShutdown() {
+        List<String> deletedGroups = new ArrayList<>();
+        SandboxCdcReplayer cdc = new SandboxCdcReplayer("localhost:9092", 10, 1000,
+                (bootstrap, group) -> deletedGroups.add(group));
+        SandboxService service = new SandboxService(registry, new SandboxSeeder(), new SandboxMigrator(),
+                simulator, cdc, events, "cdc", "postgres:17-alpine", "sandbox_db", "sandbox_user", 3);
+
+        AtomicBoolean stopped = new AtomicBoolean(false);
+        PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine")) {
+            @Override
+            public boolean isRunning() {
+                return true;
+            }
+
+            @Override
+            public void stop() {
+                stopped.set(true);
+            }
+        };
+        SandboxRecord record = new SandboxRecord("sbx-001", "demo", Instant.now(),
+                container, SandboxStatus.SEEDED);
+        registry.add(record);
+
+        service.destroy();
+
+        assertTrue(stopped.get());
+        assertTrue(registry.find("sbx-001").isEmpty());
+        assertEquals(List.of(record.getReplayGroupId()), deletedGroups);
+    }
+
+    @Test
+    void invalidConfiguration_isRejectedAtStartup() {
+        SandboxCdcReplayer cdc = new SandboxCdcReplayer("localhost:9092", 10, 1000);
+        assertThrows(IllegalArgumentException.class, () -> new SandboxService(
+                registry, new SandboxSeeder(), new SandboxMigrator(),
+                simulator, cdc, events, "simulator", "postgres:17-alpine", "sandbox_db", "sandbox_user", 0));
+        assertThrows(IllegalArgumentException.class, () -> new SandboxService(
+                registry, new SandboxSeeder(), new SandboxMigrator(),
+                simulator, cdc, events, "simulator", " ", "sandbox_db", "sandbox_user", 3));
+    }
 }

@@ -1,5 +1,6 @@
 package com.internship.testcontainers_postgres_manager.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,5 +43,9 @@ return Optional.ofNullable(sandboxes.remove(sandboxId));
 public int count()
 {
 	return sandboxes.size();
+}
+
+public List<SandboxRecord> findAll() {
+	return List.copyOf(sandboxes.values());
 }
 }

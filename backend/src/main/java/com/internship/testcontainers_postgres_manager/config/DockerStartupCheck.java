@@ -7,22 +7,35 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.testcontainers.DockerClientFactory;
 
-/** Logs once at startup whether Testcontainers can reach Docker from this process. */
+/** Checks and logs whether Testcontainers can reach Docker at startup. */
 @Component
 public class DockerStartupCheck {
 
     private static final Logger log = LoggerFactory.getLogger(DockerStartupCheck.class);
 
+    private volatile boolean dockerAvailable;
+
     @EventListener(ApplicationReadyEvent.class)
     public void checkDocker() {
+        refresh();
+        if (dockerAvailable) {
+            log.info("Docker is reachable for Testcontainers.");
+        } else {
+            log.warn("Docker is NOT reachable for Testcontainers. Creating a sandbox will fail with 500.");
+        }
+    }
+
+    public boolean isDockerAvailable() {
+        return dockerAvailable;
+    }
+
+    public boolean refresh() {
         try {
-            if (DockerClientFactory.instance().isDockerAvailable()) {
-                log.info("Docker is reachable for Testcontainers.");
-            } else {
-                log.warn("Docker is NOT reachable for Testcontainers. Creating a sandbox will fail with 500.");
-            }
+            dockerAvailable = DockerClientFactory.instance().isDockerAvailable();
         } catch (RuntimeException e) {
+            dockerAvailable = false;
             log.warn("Docker check failed: {}", e.getMessage());
         }
+        return dockerAvailable;
     }
 }

@@ -42,8 +42,9 @@ SandboxService             (Capacity reservation, per-sandbox lifecycle & lockin
 
 Packages under `src/main/java/com/internship/testcontainers_postgres_manager`:
 
-- `config`: `DockerStartupCheck` — logs whether Docker is reachable by Testcontainers on `ApplicationReadyEvent`.
-- `controller`: `SandboxController` — exposes `/api/v1/sandboxes/**`.
+- **Configuration**: `DockerStartupCheck` — tracks and logs whether Docker is reachable by Testcontainers on `ApplicationReadyEvent`.
+- **Health**: `HealthController` — exposes `GET /api/v1/health` (`status`, `dockerAvailable`, `replayMode`, `activeSandboxes`, `maxSandboxes`).
+- **Controller**: `SandboxController` — exposes `/api/v1/sandboxes/**`.
 - `dto`: Request/response records and enums (`CreateSandboxRequest`, `SandboxResponse`, `SandboxStatus`, `SeedRequest`, `SeedResponse`, `MigrationRequest`, `MigrationResponse`, `MigrationWarning`, `ReplayRequest`, `ReplayAction`, `ReplayResponse`, `ReplayStatus`, `MetricsResponse`, `MetricsEvent`, `SqlErrorsResponse`, `SqlErrorItem`, `ParserWarningsResponse`, `ParserWarningItem`, `ReplayStatsResponse`, `ApiErrorResponse`).
 - `exception`: `ApiException` and `GlobalExceptionHandler`.
 - `service`: `SandboxService`, `SandboxRegistry`, `SandboxRecord`, `SandboxSeeder`, `SandboxMigrator`, `MigrationImpactAnalyzer`, `ReplayEngine`, `SandboxReplayer`, `SandboxCdcReplayer`, `SandboxTelemetry`, `TelemetryReplayListener`, and `SandboxEventStreamer`.
@@ -73,6 +74,8 @@ java -jar backend\target\testcontainers-postgres-manager-0.0.1-SNAPSHOT.jar --sa
 ```
 
 The API listens on `http://localhost:8080/api/v1` by default (override with `--server.port=18081` if needed).
+
+For full Docker Compose infrastructure, `backend/Dockerfile` container build/run steps, Windows `hosts` configuration (`127.0.0.1 kafka`), and troubleshooting, see [`docs/docker-setup.md`](../docs/docker-setup.md).
 
 ### Frontend Local Integration
 
@@ -105,6 +108,7 @@ All timestamps are UTC ISO-8601 truncated to seconds (`2026-11-13T17:20:00Z`).
 
 | Method & Path | Description | Success Status |
 |---|---|---|
+| `GET /health` | Returns backend status, `dockerAvailable` (`?refreshDocker=true`), `replayMode`, and sandbox capacity | `200 OK` |
 | `POST /sandboxes` | Starts a new PostgreSQL container (`CREATED`) | `201 Created` |
 | `GET /sandboxes/{sandboxId}` | Fetches current sandbox metadata and status | `200 OK` |
 | `POST /sandboxes/{sandboxId}/seed` | Creates `public.customers` & `public.orders` and inserts sample rows (`SEEDED`) | `200 OK` |
