@@ -192,7 +192,11 @@ public class SandboxService implements DisposableBean {
                 container.start();
             } catch (RuntimeException e) {
                 if (container != null) {
-                    stopQuietly(container);
+                    try {
+                        container.close();
+                    } catch (RuntimeException ignored) {
+                        // The container may never have started; nothing to clean up
+                    }
                 }
                 String reason = describeStartFailure(e);
                 log.error("Sandbox container failed to start: {}", reason, e);
@@ -486,7 +490,7 @@ public class SandboxService implements DisposableBean {
 
     private void stopQuietly(PostgreSQLContainer container) {
         try {
-            container.stop();
+            container.close();
         } catch (RuntimeException ignored) {
             // The container may never have started; nothing to clean up
         }

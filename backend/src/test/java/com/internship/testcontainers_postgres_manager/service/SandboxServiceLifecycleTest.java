@@ -107,9 +107,9 @@ class SandboxServiceLifecycleTest {
 
     @Test
     void startReplay_restoresPreviousStatusIfEngineStartThrows() {
-        ReplayEngine failingCdc = new SandboxCdcReplayer("", 10, 1000);
+        SandboxCdcReplayer failingCdc = new SandboxCdcReplayer("", 10, 1000);
         SandboxService service = new SandboxService(registry, new SandboxSeeder(), new SandboxMigrator(),
-                simulator, (SandboxCdcReplayer) failingCdc, events, "cdc",
+                simulator, failingCdc, events, "cdc",
                 "postgres:17-alpine", "sandbox_db", "sandbox_user", 3);
 
         SandboxRecord record = new SandboxRecord("sbx-001", "demo", Instant.now(),
@@ -239,7 +239,7 @@ class SandboxServiceLifecycleTest {
                 simulator, cdc, events, "cdc", "postgres:17-alpine", "sandbox_db", "sandbox_user", 3);
 
         AtomicBoolean stopped = new AtomicBoolean(false);
-        PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine")) {
+        try (PostgreSQLContainer container = new PostgreSQLContainer(DockerImageName.parse("postgres:17-alpine")) {
             @Override
             public boolean isRunning() {
                 return true;
@@ -249,16 +249,17 @@ class SandboxServiceLifecycleTest {
             public void stop() {
                 stopped.set(true);
             }
-        };
-        SandboxRecord record = new SandboxRecord("sbx-001", "demo", Instant.now(),
-                container, SandboxStatus.SEEDED);
-        registry.add(record);
+        }) {
+            SandboxRecord record = new SandboxRecord("sbx-001", "demo", Instant.now(),
+                    container, SandboxStatus.SEEDED);
+            registry.add(record);
 
-        service.destroy();
+            service.destroy();
 
-        assertTrue(stopped.get());
-        assertTrue(registry.find("sbx-001").isEmpty());
-        assertEquals(List.of(record.getReplayGroupId()), deletedGroups);
+            assertTrue(stopped.get());
+            assertTrue(registry.find("sbx-001").isEmpty());
+            assertEquals(List.of(record.getReplayGroupId()), deletedGroups);
+        }
     }
 
     @Test
